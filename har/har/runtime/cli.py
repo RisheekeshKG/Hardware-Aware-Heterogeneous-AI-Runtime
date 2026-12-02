@@ -66,6 +66,37 @@ def run_script(
         _sys.argv = previous_argv
 
 
+@app.command("kernel")
+def kernel(
+    selftest: bool = typer.Option(False, "--selftest", help="Start a kernel, run one cell, report ok/failed"),
+) -> None:
+    """Internal: a notebook kernel, driven over stdin/stdout by the runtime (see kernel.py)."""
+
+    if not selftest:
+        from .kernel import main
+
+        main()
+        return
+
+    import json
+    import tempfile
+
+    from .kernels import LocalKernel, wait_for
+
+    with tempfile.TemporaryDirectory(prefix="har-kernel-selftest-") as folder:
+        notebook = LocalKernel(Path(folder))
+        try:
+            events = wait_for(notebook, notebook.execute("print('ready'); 40 + 2"), timeout=120)
+        finally:
+            notebook.shutdown()
+    results = [event["data"].get("text/plain") for event in events if event["type"] == "result"]
+    printed = "".join(event["text"] for event in events if event["type"] == "stream")
+    if results != ["42"] or "ready" not in printed:
+        typer.echo(f"kernel self-test failed: {json.dumps(events, default=str)[:4000]}", err=True)
+        raise typer.Exit(1)
+    typer.echo("kernel self-test ok")
+
+
 @app.command("install-torch")
 def install_torch(
     target: Path = typer.Option(..., help="Folder to install PyTorch into"),
