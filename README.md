@@ -334,7 +334,8 @@ macOS `.dmg` and the Windows installer, and publishes them as a GitHub release.
 - `@har.offload` SDK with per-shape calibration + hysteresis
 - `har execute` CLI
 - Host/Worker/Standalone roles, mutex-serialized switching
-- LAN discovery via UDP broadcast, discovered-vs-connected dedupe
+- LAN discovery via UDP broadcast, discovered-vs-connected dedupe. Broadcasts stay on one
+  subnet; a computer behind another router joins with **Connect by address**
 - Human-approved pairing, trusted-host revoke, HMAC-signed requests
 - Subprocess isolation, SIGKILL-tree on timeout, monotonic durations
 - Idempotency keys on script submission
@@ -351,7 +352,6 @@ macOS `.dmg` and the Windows installer, and publishes them as a GitHub release.
 |---|---|
 | Durable job queue | Scheduled; schema change is isolated to its own PR |
 | Code-signed installers | Needs paid Apple Developer ID + Windows EV cert |
-| mDNS discovery | UDP broadcast doesn't cross subnets; mDNS does, planned |
 | Multi-host coordination | HAR assumes one host, many workers; multi-host election is out of scope for 1.x |
 
 ### Won't do
