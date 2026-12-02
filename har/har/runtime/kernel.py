@@ -224,6 +224,26 @@ def _no_input(prompt: str = "") -> str:
     raise RuntimeError("input() isn't supported in HAR notebooks yet. Put the value in a variable instead.")
 
 
+def _keep_cell_sources_findable() -> None:
+    """In the desktop app, PyInstaller replaces inspect.getsourcefile so that relative module
+    paths point into the bundle. That also turns a cell's "<ipython-input-1-…>" into a bundle
+    path, the source IPython cached for the cell is never found, and tracebacks show "Could
+    not get source" instead of the failing line. Code with an in-memory source keeps its name."""
+
+    import inspect
+    import linecache
+
+    bundle_getsourcefile = inspect.getsourcefile
+
+    def getsourcefile(obj):
+        filename = inspect.getfile(obj)
+        if filename.startswith("<") and filename in linecache.cache:
+            return filename
+        return bundle_getsourcefile(obj)
+
+    inspect.getsourcefile = getsourcefile
+
+
 def _read_commands(handle, commands: queue.Queue) -> None:
     import _thread
 
@@ -287,6 +307,8 @@ def main() -> None:
     sys.stdout, sys.stderr = _streams
     sys.stdin = open(os.devnull, encoding="utf-8")
     builtins.input = _no_input
+    if getattr(sys, "frozen", False):
+        _keep_cell_sources_findable()
 
     def flush_forever() -> None:
         while True:

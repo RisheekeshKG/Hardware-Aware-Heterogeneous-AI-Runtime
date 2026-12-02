@@ -79,6 +79,7 @@ def kernel(
         return
 
     import json
+    import re
     import tempfile
 
     from .kernels import LocalKernel, wait_for
@@ -86,13 +87,18 @@ def kernel(
     with tempfile.TemporaryDirectory(prefix="har-kernel-selftest-") as folder:
         notebook = LocalKernel(Path(folder))
         try:
-            events = wait_for(notebook, notebook.execute("print('ready'); 40 + 2"), timeout=120)
+            # The inline plot backend is imported by name, so a frozen build can miss it.
+            code = "import importlib.util\nassert importlib.util.find_spec('matplotlib_inline'), 'no inline plots'\nprint('ready'); 40 + 2"
+            events = wait_for(notebook, notebook.execute(code), timeout=120)
+            failing = wait_for(notebook, notebook.execute("answer = None\nanswer.missing"), timeout=60)
         finally:
             notebook.shutdown()
     results = [event["data"].get("text/plain") for event in events if event["type"] == "result"]
     printed = "".join(event["text"] for event in events if event["type"] == "stream")
-    if results != ["42"] or "ready" not in printed:
-        typer.echo(f"kernel self-test failed: {json.dumps(events, default=str)[:4000]}", err=True)
+    # A traceback must show the failing line of the cell, not "Could not get source".
+    traceback = re.sub(r"\x1b\[[0-9;]*m", "", "\n".join(line for event in failing if event["type"] == "error" for line in event["traceback"]))
+    if results != ["42"] or "ready" not in printed or "answer.missing" not in traceback:
+        typer.echo(f"kernel self-test failed: {json.dumps(events + failing, default=str)[:4000]}", err=True)
         raise typer.Exit(1)
     typer.echo("kernel self-test ok")
 

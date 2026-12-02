@@ -2700,3 +2700,503 @@ like the Scripts editor. */
 .pane-body > .detail-note:first-child {
   margin-top: 0;
 }
+
+
+/* ===== Scripts: notebooks (.ipynb) ===== */
+
+.notebook {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: var(--bg-sunken);
+}
+
+.nb-cells {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 18px 20px 160px 8px;
+}
+
+.nb-cell {
+  position: relative;
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  border-left: 2px solid transparent;
+}
+
+.nb-cell.selected {
+  border-left-color: var(--accent-border);
+}
+
+.nb-cell.running {
+  border-left-color: var(--accent);
+}
+
+.nb-gutter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding-top: 6px;
+}
+
+.nb-run {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  color: var(--text-muted);
+  background: var(--bg-panel);
+  cursor: pointer;
+}
+
+.nb-run:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.nb-cell.running .nb-run,
+.nb-cell.queued .nb-run {
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.nb-count {
+  color: var(--text-faint);
+  font: 10px var(--font-mono);
+  white-space: pre;
+}
+
+.nb-cell.running .nb-count {
+  color: var(--accent);
+}
+
+.nb-spinner {
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid var(--accent-border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: nb-spin .8s linear infinite;
+}
+
+.nb-cell.queued .nb-spinner {
+  border-top-color: var(--accent-border);
+  animation: none;
+}
+
+@keyframes nb-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nb-spinner {
+    animation: none;
+    border-color: var(--accent);
+  }
+}
+
+.nb-body {
+  min-width: 0;
+  padding: 4px 0;
+}
+
+.nb-editor {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+}
+
+.nb-cell.selected .nb-editor {
+  border-color: var(--border-strong);
+}
+
+.nb-editor:focus-within {
+  border-color: var(--accent-border);
+}
+
+.nb-editor .cm-editor {
+  font: 13px/1.6 var(--font-mono);
+  border-radius: var(--radius-md);
+}
+
+.nb-editor .cm-editor.cm-focused {
+  outline: none;
+}
+
+.nb-editor .cm-scroller {
+  font-family: var(--font-mono);
+}
+
+.nb-editor .cm-content {
+  padding: 8px 0;
+}
+
+.nb-editor .cm-line {
+  padding: 0 12px;
+}
+
+.nb-editor .cm-placeholder {
+  color: var(--text-disabled);
+}
+
+/* Cell tools: move, type, delete. Shown on hover and for the selected cell. */
+.nb-tools {
+  position: absolute;
+  top: 8px;
+  right: 6px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  opacity: 0;
+  transition: opacity .12s;
+}
+
+.nb-cell:hover .nb-tools,
+.nb-cell.selected .nb-tools,
+.nb-tools:focus-within {
+  opacity: 1;
+}
+
+.nb-tools .icon-button {
+  width: 24px;
+  height: 24px;
+  border-color: transparent;
+}
+
+.nb-tools .icon-button:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+
+.nb-tools .icon-button:disabled {
+  opacity: .35;
+}
+
+.nb-type {
+  padding: 3px 7px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  color: var(--text-dim);
+  background: transparent;
+  font: 10px var(--font-mono);
+  cursor: pointer;
+}
+
+.nb-type:hover {
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+/* Between cells: add a code or markdown cell here. */
+.nb-insert {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  height: 14px;
+  margin-left: 58px;
+  opacity: 0;
+  transition: opacity .12s;
+}
+
+.nb-insert:hover,
+.nb-insert:focus-within {
+  opacity: 1;
+}
+
+.nb-insert button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-dim);
+  background: var(--bg-panel);
+  font: 10px var(--font-mono);
+  cursor: pointer;
+}
+
+.nb-insert button:hover {
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.nb-insert svg {
+  width: 10px;
+  height: 10px;
+}
+
+.nb-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 0 58px;
+}
+
+.nb-hint {
+  margin-left: auto;
+  color: var(--text-faint);
+  font: 10px var(--font-mono);
+}
+
+/* Outputs */
+.nb-outputs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 2px 4px;
+}
+
+.nb-out {
+  max-width: 100%;
+  margin: 0;
+  overflow-x: auto;
+  color: var(--text-body);
+  font: 12px/1.55 var(--font-mono);
+}
+
+pre.nb-out {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.nb-stream.stderr {
+  padding: 4px 8px;
+  border-left: 2px solid var(--status-warning-border);
+  color: var(--status-warning-text);
+  background: var(--status-warning-bg);
+}
+
+.nb-error {
+  padding: 8px 10px;
+  border-left: 2px solid var(--status-error);
+  background: var(--status-error-bg);
+}
+
+.nb-muted {
+  color: var(--text-muted);
+}
+
+.nb-image {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-sm);
+}
+
+/* Tables from pandas and other HTML output. Its own <style> tags are removed, so it gets these. */
+.nb-html {
+  font: 12px/1.5 var(--font-mono);
+}
+
+.nb-html table {
+  border-collapse: collapse;
+  font: inherit;
+}
+
+.nb-html th,
+.nb-html td {
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--border-faint);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.nb-html thead th {
+  border-bottom-color: var(--border-strong);
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.nb-html tbody th {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.nb-html tbody tr:hover {
+  background: var(--bg-hover);
+}
+
+/* Markdown cells and markdown output */
+.nb-markdown {
+  padding: 6px 12px;
+  border-radius: var(--radius-md);
+  color: var(--text-body);
+  font: 14px/1.65 var(--font-ui);
+  overflow-wrap: break-word;
+}
+
+.nb-cell.markdown .nb-markdown {
+  cursor: text;
+}
+
+.nb-markdown:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.nb-markdown.empty {
+  color: var(--text-faint);
+  font-style: italic;
+}
+
+.nb-markdown > :first-child {
+  margin-top: 0;
+}
+
+.nb-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.nb-markdown h1,
+.nb-markdown h2,
+.nb-markdown h3,
+.nb-markdown h4 {
+  margin: 14px 0 6px;
+  color: var(--text-primary);
+  line-height: 1.3;
+}
+
+.nb-markdown h1 { font-size: 24px; }
+.nb-markdown h2 { font-size: 19px; }
+.nb-markdown h3 { font-size: 16px; }
+.nb-markdown h4 { font-size: 14px; }
+
+.nb-markdown p,
+.nb-markdown ul,
+.nb-markdown ol,
+.nb-markdown blockquote,
+.nb-markdown pre,
+.nb-markdown table {
+  margin: 8px 0;
+}
+
+.nb-markdown ul,
+.nb-markdown ol {
+  padding-left: 22px;
+}
+
+.nb-markdown a {
+  color: var(--accent);
+}
+
+.nb-markdown strong {
+  color: var(--text-primary);
+}
+
+.nb-markdown code {
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+  color: var(--accent-text);
+  background: var(--bg-panel-raised);
+  font: 12px var(--font-mono);
+}
+
+.nb-markdown pre {
+  padding: 10px 12px;
+  overflow-x: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+}
+
+.nb-markdown pre code {
+  padding: 0;
+  background: transparent;
+}
+
+.nb-markdown blockquote {
+  padding-left: 12px;
+  border-left: 2px solid var(--border-strong);
+  color: var(--text-secondary);
+}
+
+.nb-markdown hr {
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.nb-markdown table {
+  border-collapse: collapse;
+}
+
+.nb-markdown th,
+.nb-markdown td {
+  padding: 4px 10px;
+  border: 1px solid var(--border-subtle);
+}
+
+.nb-markdown img {
+  max-width: 100%;
+}
+
+/* Kernel state in the notebook toolbar */
+.kernel-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  color: var(--text-dim);
+  font: 10px var(--font-mono);
+  white-space: nowrap;
+}
+
+.kernel-chip i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--status-offline);
+}
+
+.kernel-chip.idle i { background: var(--status-success); }
+.kernel-chip.busy i { background: var(--status-running); box-shadow: 0 0 6px var(--accent-glow-soft); }
+.kernel-chip.starting i { background: var(--status-warning); }
+.kernel-chip.busy { color: var(--accent-text); }
+
+/* ANSI colours */
+.ansi-bold { font-weight: 600; }
+.ansi-dim { opacity: .7; }
+.ansi-italic { font-style: italic; }
+.ansi-underline { text-decoration: underline; }
+.ansi-fg-black { color: var(--ansi-black); }
+.ansi-bg-black { background: var(--ansi-black); }
+.ansi-fg-red { color: var(--ansi-red); }
+.ansi-bg-red { background: var(--ansi-red); }
+.ansi-fg-green { color: var(--ansi-green); }
+.ansi-bg-green { background: var(--ansi-green); }
+.ansi-fg-yellow { color: var(--ansi-yellow); }
+.ansi-bg-yellow { background: var(--ansi-yellow); }
+.ansi-fg-blue { color: var(--ansi-blue); }
+.ansi-bg-blue { background: var(--ansi-blue); }
+.ansi-fg-magenta { color: var(--ansi-magenta); }
+.ansi-bg-magenta { background: var(--ansi-magenta); }
+.ansi-fg-cyan { color: var(--ansi-cyan); }
+.ansi-bg-cyan { background: var(--ansi-cyan); }
+.ansi-fg-white { color: var(--ansi-white); }
+.ansi-bg-white { background: var(--ansi-white); }
+.ansi-fg-bright-black { color: var(--ansi-bright-black); }
+.ansi-bg-bright-black { background: var(--ansi-bright-black); }
+.ansi-fg-bright-red { color: var(--ansi-bright-red); }
+.ansi-bg-bright-red { background: var(--ansi-bright-red); }
+.ansi-fg-bright-green { color: var(--ansi-bright-green); }
+.ansi-bg-bright-green { background: var(--ansi-bright-green); }
+.ansi-fg-bright-yellow { color: var(--ansi-bright-yellow); }
+.ansi-bg-bright-yellow { background: var(--ansi-bright-yellow); }
+.ansi-fg-bright-blue { color: var(--ansi-bright-blue); }
+.ansi-bg-bright-blue { background: var(--ansi-bright-blue); }
+.ansi-fg-bright-magenta { color: var(--ansi-bright-magenta); }
+.ansi-bg-bright-magenta { background: var(--ansi-bright-magenta); }
+.ansi-fg-bright-cyan { color: var(--ansi-bright-cyan); }
+.ansi-bg-bright-cyan { background: var(--ansi-bright-cyan); }
+.ansi-fg-bright-white { color: var(--ansi-bright-white); }
+.ansi-bg-bright-white { background: var(--ansi-bright-white); }

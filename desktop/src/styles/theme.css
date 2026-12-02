@@ -113,4 +113,22 @@
   --z-toast: 70;
 
   --focus-ring: 0 0 0 2px var(--bg-root), 0 0 0 4px var(--accent);
+
+  /* ANSI colours in notebook output (tracebacks, coloured logs), tuned for the dark background */
+  --ansi-black: #4b5561;
+  --ansi-red: #ff7b72;
+  --ansi-green: #7ee787;
+  --ansi-yellow: #e3b341;
+  --ansi-blue: #79c0ff;
+  --ansi-magenta: #d2a8ff;
+  --ansi-cyan: #56d4dd;
+  --ansi-white: #c9d1d9;
+  --ansi-bright-black: #8b949e;
+  --ansi-bright-red: #ffa198;
+  --ansi-bright-green: #aff5b4;
+  --ansi-bright-yellow: #f8e3a1;
+  --ansi-bright-blue: #a5d6ff;
+  --ansi-bright-magenta: #e2c5ff;
+  --ansi-bright-cyan: #b3f0ff;
+  --ansi-bright-white: #f0f6fc;
 }

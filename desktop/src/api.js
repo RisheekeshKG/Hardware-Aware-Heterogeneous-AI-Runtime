@@ -67,6 +67,16 @@ export const api = {
   renameFile: (name, newName) => post(`/api/workspace/files/${id(name)}/rename`, { new_name: newName }),
   deleteFile: (name) => request(`/api/workspace/files/${id(name)}`, { method: 'DELETE' }),
 
+  // Kernels behind open notebooks: one per notebook, started on its first run.
+  kernels: () => request('/api/kernels'),
+  startKernel: (body) => post('/api/kernels', body),
+  executeCell: (kernelId, body) => post(`/api/kernels/${id(kernelId)}/execute`, body),
+  interruptKernel: (kernelId) => post(`/api/kernels/${id(kernelId)}/interrupt`),
+  restartKernel: (kernelId) => post(`/api/kernels/${id(kernelId)}/restart`),
+  stopKernel: (kernelId) => request(`/api/kernels/${id(kernelId)}`, { method: 'DELETE' }),
+  kernelEvents: (kernelId, since) => request(`/api/kernels/${id(kernelId)}/events?since=${since}`),
+  kernelStreamUrl: (kernelId, since) => apiUrl(`/api/kernels/${id(kernelId)}/stream?since=${since}`),
+
   startRun: (body) => post('/api/runs', body),
 
   connectNode: (body) => post('/api/nodes/connect', body),
@@ -100,6 +110,13 @@ export function desktopListen(event, handler) {
   if (!isDesktop()) return () => {}
   const pending = listen(event, handler)
   return () => { pending.then((stop) => stop()) }
+}
+
+// Links in notebook outputs open in the browser; clicking one must never navigate the app.
+export function openExternal(url) {
+  if (!/^https?:\/\//i.test(url)) return
+  if (isDesktop()) invoke('plugin:shell|open', { path: url }).catch(() => {})
+  else window.open(url, '_blank', 'noopener,noreferrer')
 }
 
 export async function appVersion() {

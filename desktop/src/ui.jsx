@@ -194,6 +194,12 @@ export const PencilIcon = () => <Svg size={13}><path d="M10.5 2.5l3 3-8 8H2.5v-3
 export const TrashIcon = () => <Svg size={13}><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 9h5.8l.6-9" /></Svg>
 export const OpenFileIcon = () => <Svg size={14}><path d="M2 4h4l1.5 1.5H14V13H2z" /><path d="M8 8v3.5M6.5 9.5L8 8l1.5 1.5" /></Svg>
 export const CloseIcon = () => <Svg size={12}><path d="M4 4l8 8M12 4l-8 8" /></Svg>
+// Notebook file and cell controls
+export const NotebookIcon = () => <Svg size={14}><rect x="3" y="1.5" width="10" height="13" rx="1" /><path d="M6 1.5v13M8.5 5h2.5M8.5 7.5h2.5" /></Svg>
+export const RestartIcon = () => <Svg size={14}><path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9" /><path d="M2.5 2.5v3h3" /></Svg>
+export const ClearIcon = () => <Svg size={14}><path d="M6 13.5h7.5M9.5 2.5l4 4-6.5 6.5H4.5L2.5 11z" /><path d="M6 6l4 4" /></Svg>
+export const UpIcon = () => <Svg size={13}><path d="M8 13V3M4 7l4-4 4 4" /></Svg>
+export const DownSmallIcon = () => <Svg size={13}><path d="M8 3v10M4 9l4 4 4-4" /></Svg>
 export const ChevronIcon = () => <Svg size={12}><path d="M4 6l4 4 4-4" /></Svg>
 
 // Navigation

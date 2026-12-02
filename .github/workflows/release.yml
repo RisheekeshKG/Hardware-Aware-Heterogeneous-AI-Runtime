@@ -38,14 +38,20 @@ jobs:
         working-directory: desktop
 
       # The runtime bundle (~40 MB, no PyTorch) plus the uv binary go inside the installer.
+      # Each build runs a notebook cell in the frozen runtime, which catches modules PyInstaller missed.
       - if: runner.os == 'macOS'
         run: |
           ./scripts/build-sidecar.sh
+          desktop/src-tauri/runtime/har-runtime-server/har-runtime-server kernel --selftest
           npm run desktop:build --prefix desktop
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |
           ./scripts/build-sidecar.ps1
+          # The runtime is a windowed app, so wait for it and read its output from files.
+          $test = Start-Process -FilePath desktop/src-tauri/runtime/har-runtime-server/har-runtime-server.exe -ArgumentList 'kernel', '--selftest' -Wait -PassThru -NoNewWindow -RedirectStandardOutput selftest-out.txt -RedirectStandardError selftest-err.txt
+          Get-Content selftest-out.txt, selftest-err.txt
+          if ($test.ExitCode -ne 0) { exit 1 }
           npm run desktop:build --prefix desktop -- --no-bundle
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           choco install innosetup --yes --no-progress

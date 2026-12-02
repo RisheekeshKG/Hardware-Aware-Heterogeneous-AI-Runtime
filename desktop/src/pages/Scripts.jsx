@@ -1,15 +1,16 @@
-// Scripts: an editor for your script files (saved in ~/HAR/scripts), with runs and live output.
+// Scripts: an editor for your scripts and notebooks (saved in ~/HAR/scripts), with runs and live output.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import CodeMirror, { EditorView, Prec, keymap } from '@uiw/react-codemirror'
+import CodeMirror, { Prec, keymap } from '@uiw/react-codemirror'
 import { python } from '@codemirror/lang-python'
-import { syntaxHighlighting } from '@codemirror/language'
-import { classHighlighter } from '@lezer/highlight'
 import { api } from '../api.js'
+import { MOD, SaveState, editorTheme, shortPath } from '../editor.jsx'
+import { followStream } from '../stream.js'
+import { emptyNotebook, isNotebook, serializeNotebook } from '../notebook.js'
+import { Notebook, stopNotebookKernel } from './Notebook.jsx'
 import { computerOptions, formatElapsed, formatRelative, isActive, nodeLabel, scriptDuration, scriptOutcome } from '../helpers.js'
 import { useConfirm, useNavigation, useNow, useRuntime, useToast } from '../state.jsx'
-import { Button, ChevronIcon, CloseIcon, CopyIcon, DownIcon, Dropdown, FileIcon, IconButton, OpenFileIcon, PencilIcon, PlayIcon, PlusIcon, RefreshIcon, StatusBadge, StopIcon, TrashIcon } from '../ui.jsx'
+import { Button, ChevronIcon, CloseIcon, CopyIcon, DownIcon, Dropdown, FileIcon, IconButton, NotebookIcon, OpenFileIcon, PencilIcon, PlayIcon, PlusIcon, RefreshIcon, StatusBadge, StopIcon, TrashIcon } from '../ui.jsx'
 
-const MOD = navigator.platform?.startsWith('Mac') ? '⌘' : 'Ctrl+'
 const AUTOSAVE_MS = 700
 const NEW_FILE_TEXT = '# New script\nprint("Hello from HAR")\n'
 
@@ -22,13 +23,17 @@ function persist(key, value) {
   try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* storage unavailable: layout just isn't remembered */ }
 }
 
-// "train" → "train.py"; typing the extension over a selected base name ("x.py.py") → "x.py".
-const toPyName = (raw) => {
-  const name = raw.trim().replace(/\s+/g, '_').replace(/(\.py)+$/i, '.py')
-  return name && !name.toLowerCase().endsWith('.py') ? `${name}.py` : name
+// New files: "train" → "train.ipynb" (a notebook); "train.py" stays a script. Renames keep
+// the file's type (`ext`). Typing the extension over a selected name ("x.py.py") → "x.py".
+const extOf = (name) => (isNotebook(name) ? '.ipynb' : '.py')
+const toFileName = (raw, ext) => {
+  const name = raw.trim().replace(/\s+/g, '_').replace(/(\.py)+$/i, '.py').replace(/(\.ipynb)+$/i, '.ipynb')
+  if (!name) return name
+  const want = ext || (/\.py$/i.test(name) ? '.py' : '.ipynb')
+  return name.toLowerCase().endsWith(want) ? name : `${name.replace(/\.(py|ipynb)$/i, '')}${want}`
 }
-// "/Users/me/HAR/scripts" → "~/HAR/scripts" (also Linux /home and Windows C:\Users).
-const shortPath = (path) => (path || '').replace(/^(\/Users\/[^/]+|\/home\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)/, '~')
+const newFileText = (name) => (isNotebook(name) ? serializeNotebook(emptyNotebook()) : NEW_FILE_TEXT)
+const FileTypeIcon = ({ name }) => (isNotebook(name) ? <NotebookIcon /> : <FileIcon />)
 const splitArgs = (text) => (text || '').trim() ? text.trim().split(/\s+/) : []
 
 export function ScriptsPage() {
@@ -43,12 +48,15 @@ export function ScriptsPage() {
   const [starting, setStarting] = useState(false)
   const [cursor, setCursor] = useState({ line: 1, col: 1 })
   const console_ = useConsoleSize()
+  const ask = useConfirm()
+  const notebookControls = useRef(null) // set by the open notebook: flush(), runSelected()
 
   useEffect(() => { persist(KEYS.target, target) }, [target])
   useEffect(() => { persist(KEYS.args, argsByFile) }, [argsByFile])
 
   const active = ws.view.active
   const doc = active ? ws.docs[active] : null
+  const notebookOpen = isNotebook(active)
   const pinned = scripts.find((script) => script.id === pinnedRunId)
   const consoleRun = pinned || scripts.find((script) => script.filename === active) || null
   const activeRun = consoleRun && consoleRun.filename === active && isActive(consoleRun.status) ? consoleRun : null
@@ -70,6 +78,7 @@ export function ScriptsPage() {
   }
 
   const run = useCallback(async () => {
+    if (notebookOpen) { notebookControls.current?.runSelected(); return }
     if (!active || starting) return
     if (!(await ws.save(active))) return
     const text = ws.latest(active)
@@ -85,11 +94,17 @@ export function ScriptsPage() {
     } finally {
       setStarting(false)
     }
-  }, [active, starting, ws, target, argsByFile, notify, refresh, console_])
+  }, [active, notebookOpen, starting, ws, target, argsByFile, notify, refresh, console_])
 
   // Keyboard: ⌘↵ runs, ⌘S saves — inside the editor (keymap below) and anywhere on this page.
   const actions = useRef({})
-  useEffect(() => { actions.current = { run, save: () => active && ws.save(active) } })
+  useEffect(() => { actions.current = { run, save: () => active && ws.save(active, notebookOpen ? notebookControls.current?.flush() : undefined) } })
+
+  // Closing a notebook stops its kernel (after asking, if a cell is still running).
+  const closeTab = async (name) => {
+    if (isNotebook(name) && !(await stopNotebookKernel(name, ask))) return
+    ws.close(name)
+  }
   useEffect(() => {
     const onKey = (event) => {
       if (!(event.metaKey || event.ctrlKey) || event.defaultPrevented) return
@@ -111,7 +126,8 @@ export function ScriptsPage() {
     </aside>
 
     <section className="ide-main">
-      <EditorTabs ws={ws} onSelect={selectFile} />
+      <EditorTabs ws={ws} onSelect={selectFile} onClose={closeTab} />
+      {notebookOpen && doc?.state === 'ready' ? <Notebook key={active} ws={ws} name={active} controls={notebookControls} /> : <>
       {active && <div className="ide-toolbar">
         <div className="ide-file-title"><FileIcon /><strong>{active}</strong><SaveState doc={doc} /></div>
         <div className="ide-run-controls">
@@ -145,8 +161,10 @@ export function ScriptsPage() {
             />}
       </div>
 
-      <div className="ide-splitter" role="separator" aria-orientation="horizontal" aria-label="Resize output" tabIndex={0} onPointerDown={console_.startDrag} onKeyDown={console_.onKey} />
-      <RunConsole key={consoleRun?.id || 'none'} run={consoleRun} collapsed={console_.collapsed} onToggle={console_.toggle} onStop={consoleRun && consoleRun.id !== activeRun?.id ? stop : null} />
+      {!notebookOpen && <>
+        <div className="ide-splitter" role="separator" aria-orientation="horizontal" aria-label="Resize output" tabIndex={0} onPointerDown={console_.startDrag} onKeyDown={console_.onKey} />
+        <RunConsole key={consoleRun?.id || 'none'} run={consoleRun} collapsed={console_.collapsed} onToggle={console_.toggle} onStop={consoleRun && consoleRun.id !== activeRun?.id ? stop : null} />
+      </>}
 
       <footer className="ide-status">
         <span>{active ? `Ln ${cursor.line}, Col ${cursor.col}` : ''}</span>
@@ -154,16 +172,9 @@ export function ScriptsPage() {
         <span>{doc?.state === 'ready' ? `${doc.text.split('\n').length} lines` : ''}</span>
         <span className="ide-status-path" title={ws.folder}>{shortPath(ws.folder)}</span>
       </footer>
+      </>}
     </section>
   </div>
-}
-
-function SaveState({ doc }) {
-  if (!doc || doc.state !== 'ready') return null
-  if (doc.saveError) return <span className="save-state error" title={doc.saveError}>Not saved</span>
-  if (doc.saving) return <span className="save-state">Saving…</span>
-  if (doc.text !== doc.saved) return <span className="save-state dirty">Edited</span>
-  return <span className="save-state saved">Saved</span>
 }
 
 function TargetPicker({ value, onChange }) {
@@ -220,11 +231,11 @@ function useWorkspace() {
     setView((current) => ({ tabs: current.tabs.includes(name) ? current.tabs : [...current.tabs, name], active: name }))
   }, [])
 
-  const save = useCallback(async (name) => {
+  // `text` lets a notebook save what it just serialized without waiting for a re-render.
+  const save = useCallback(async (name, text = docsRef.current[name]?.text) => {
     window.clearTimeout(timers.current[name])
     const doc = docsRef.current[name]
-    if (!doc || doc.state !== 'ready' || doc.text === doc.saved) return true
-    const text = doc.text
+    if (!doc || doc.state !== 'ready' || text === doc.saved) return true
     patchDoc(name, { saving: true })
     try {
       await api.saveFile(name, text)
@@ -255,8 +266,9 @@ function useWorkspace() {
     })
   }, [save])
 
-  const create = useCallback(async (rawName, content = NEW_FILE_TEXT) => {
-    const name = toPyName(rawName)
+  const create = useCallback(async (rawName, given) => {
+    const name = toFileName(rawName)
+    const content = given ?? newFileText(name)
     if (files?.some((file) => file.name === name)) throw new Error(`${name} already exists`)
     await api.saveFile(name, content)
     setDocs((current) => ({ ...current, [name]: { text: content, saved: content, state: 'ready' } }))
@@ -266,7 +278,7 @@ function useWorkspace() {
   }, [files, reload, open])
 
   const rename = useCallback(async (name, rawNext) => {
-    const next = toPyName(rawNext)
+    const next = toFileName(rawNext, extOf(name))
     if (!next || next === name) return
     await save(name)
     await api.renameFile(name, next)
@@ -326,8 +338,8 @@ function FilesPanel({ ws, onSelect }) {
   const startNew = () => {
     let n = 1
     const taken = new Set((ws.files || []).map((file) => file.name))
-    while (taken.has(n === 1 ? 'untitled.py' : `untitled-${n}.py`)) n += 1
-    setNaming({ mode: 'new', value: n === 1 ? 'untitled.py' : `untitled-${n}.py` })
+    while (taken.has(n === 1 ? 'untitled.ipynb' : `untitled-${n}.ipynb`)) n += 1
+    setNaming({ mode: 'new', value: n === 1 ? 'untitled.ipynb' : `untitled-${n}.ipynb` })
   }
   const commit = async () => {
     const value = naming.value.trim()
@@ -344,15 +356,15 @@ function FilesPanel({ ws, onSelect }) {
     if (!ok) return
     try { await ws.remove(name) } catch (error) { notify(`Could not delete ${name}: ${error.message}`) }
   }
-  // "Open file…" copies a .py file from anywhere on this computer into the scripts folder.
+  // "Open file…" copies a .py or .ipynb file from anywhere on this computer into the scripts folder.
   const importFile = async (event) => {
     const file = event.target.files?.[0]
     event.target.value = ''
     if (!file) return
-    if (!file.name.toLowerCase().endsWith('.py')) { notify('Choose a .py file.'); return }
+    if (!/\.(py|ipynb)$/i.test(file.name)) { notify('Choose a .py or .ipynb file.'); return }
     const text = await file.text()
     const exists = ws.files?.some((item) => item.name === file.name)
-    if (exists && !(await ask({ title: `Replace ${file.name}?`, message: 'A script with this name is already in your scripts folder.', confirmLabel: 'Replace' }))) return
+    if (exists && !(await ask({ title: `Replace ${file.name}?`, message: 'A file with this name is already in your scripts folder.', confirmLabel: 'Replace' }))) return
     try {
       if (exists) { await api.saveFile(file.name, text); await ws.reload(); ws.open(file.name) } else { await ws.create(file.name, text) }
     } catch (error) { notify(`Could not add ${file.name}: ${error.message}`) }
@@ -360,7 +372,7 @@ function FilesPanel({ ws, onSelect }) {
 
   const nameInput = naming && <input className="file-name-input" autoFocus spellCheck={false} value={naming.value}
     onChange={(event) => setNaming({ ...naming, value: event.target.value })}
-    onFocus={(event) => event.target.setSelectionRange(0, event.target.value.replace(/\.py$/i, '').length)}
+    onFocus={(event) => event.target.setSelectionRange(0, event.target.value.replace(/\.(py|ipynb)$/i, '').length)}
     onKeyDown={(event) => { if (event.key === 'Enter') commit(); if (event.key === 'Escape') { event.stopPropagation(); setNaming(null) } }}
     onBlur={commit} />
 
@@ -368,21 +380,21 @@ function FilesPanel({ ws, onSelect }) {
     <div className="ide-panel-head">
       <span className="eyebrow">FILES</span>
       <div className="ide-panel-actions">
-        <IconButton icon={<PlusIcon />} label="New file" onClick={startNew} />
-        <IconButton icon={<OpenFileIcon />} label="Open a .py file from this computer" onClick={() => picker.current?.click()} />
+        <IconButton icon={<PlusIcon />} label="New notebook (name it .py for a script)" onClick={startNew} />
+        <IconButton icon={<OpenFileIcon />} label="Open a .py or .ipynb file from this computer" onClick={() => picker.current?.click()} />
         <IconButton icon={<RefreshIcon />} label="Refresh files" onClick={ws.reload} />
       </div>
-      <input ref={picker} type="file" accept=".py,text/x-python" hidden onChange={importFile} />
+      <input ref={picker} type="file" accept=".py,.ipynb,text/x-python" hidden onChange={importFile} />
     </div>
     <ul className="file-list">
-      {naming?.mode === 'new' && <li className="file-item naming"><FileIcon />{nameInput}</li>}
+      {naming?.mode === 'new' && <li className="file-item naming"><FileTypeIcon name={toFileName(naming.value) || 'x.ipynb'} />{nameInput}</li>}
       {(ws.files || []).map((file) => {
         const doc = ws.docs[file.name]
         const dirty = doc && doc.state === 'ready' && doc.text !== doc.saved
-        if (naming?.mode === 'rename' && naming.name === file.name) return <li key={file.name} className="file-item naming"><FileIcon />{nameInput}</li>
+        if (naming?.mode === 'rename' && naming.name === file.name) return <li key={file.name} className="file-item naming"><FileTypeIcon name={file.name} />{nameInput}</li>
         return <li key={file.name} className={`file-item ${ws.view.active === file.name ? 'active' : ''}`}>
           <button type="button" className="file-open" onClick={() => onSelect(file.name)} onDoubleClick={() => setNaming({ mode: 'rename', name: file.name, value: file.name })} title={`${file.name} · edited ${formatRelative(file.modified)}`}>
-            <FileIcon /><span>{file.name}</span>{dirty && <i className="dirty-dot" aria-label="unsaved" />}
+            <FileTypeIcon name={file.name} /><span>{file.name}</span>{dirty && <i className="dirty-dot" aria-label="unsaved" />}
           </button>
           <span className="file-actions">
             <IconButton icon={<PencilIcon />} label={`Rename ${file.name}`} onClick={() => setNaming({ mode: 'rename', name: file.name, value: file.name })} />
@@ -390,7 +402,7 @@ function FilesPanel({ ws, onSelect }) {
           </span>
         </li>
       })}
-      {ws.files && !ws.files.length && !naming && <li className="file-empty">No scripts yet.</li>}
+      {ws.files && !ws.files.length && !naming && <li className="file-empty">No notebooks or scripts yet.</li>}
     </ul>
   </section>
 }
@@ -414,15 +426,15 @@ function RunsPanel({ selectedId, onSelect }) {
   </section>
 }
 
-function EditorTabs({ ws, onSelect }) {
+function EditorTabs({ ws, onSelect, onClose }) {
   if (!ws.view.tabs.length) return <div className="ide-tabs" />
   return <div className="ide-tabs" role="tablist">
     {ws.view.tabs.map((name) => {
       const doc = ws.docs[name]
       const dirty = doc && doc.state === 'ready' && doc.text !== doc.saved
       return <div key={name} className={`ide-tab ${ws.view.active === name ? 'active' : ''}`} role="tab" aria-selected={ws.view.active === name}>
-        <button type="button" className="ide-tab-name" onClick={() => onSelect(name)} onAuxClick={(event) => { if (event.button === 1) ws.close(name) }}>{name}</button>
-        <button type="button" className={`ide-tab-close ${dirty ? 'dirty' : ''}`} aria-label={`Close ${name}`} title={dirty ? 'Saving…' : 'Close'} onClick={() => ws.close(name)}><CloseIcon /></button>
+        <button type="button" className="ide-tab-name" onClick={() => onSelect(name)} onAuxClick={(event) => { if (event.button === 1) onClose(name) }}>{name}</button>
+        <button type="button" className={`ide-tab-close ${dirty ? 'dirty' : ''}`} aria-label={`Close ${name}`} title={dirty ? 'Saving…' : 'Close'} onClick={() => onClose(name)}><CloseIcon /></button>
       </div>
     })}
   </div>
@@ -430,11 +442,14 @@ function EditorTabs({ ws, onSelect }) {
 
 function NoFileOpen({ ws }) {
   const notify = useToast()
-  const create = () => ws.create('untitled.py').catch((error) => notify(error.message))
+  const taken = new Set(ws.files.map((file) => file.name))
+  let n = 1
+  while (taken.has(n === 1 ? 'untitled.ipynb' : `untitled-${n}.ipynb`)) n += 1
+  const create = () => ws.create(n === 1 ? 'untitled.ipynb' : `untitled-${n}.ipynb`).catch((error) => notify(error.message))
   return <div className="ide-empty">
-    <strong>{ws.files.length ? 'No file open' : 'Write your first script'}</strong>
-    <span>{ws.files.length ? 'Pick a file on the left, or start a new one.' : `Scripts are saved as .py files in ${ws.folder}.`}</span>
-    <Button variant="primary" icon={<PlusIcon />} onClick={create}>New file</Button>
+    <strong>{ws.files.length ? 'No file open' : 'Start your first notebook'}</strong>
+    <span>{ws.files.length ? 'Pick a file on the left, or start a new one.' : `Notebooks (.ipynb) and scripts (.py) are saved in ${ws.folder}.`}</span>
+    <Button variant="primary" icon={<PlusIcon />} onClick={create}>New notebook</Button>
   </div>
 }
 
@@ -543,23 +558,11 @@ const PHASE_TEXT = {
 
 
 const MAX_CHARS = 200_000
-const BACKOFF_MS = [1000, 2000, 5000, 10000]
-const MAX_STREAM_FAILURES = 3
-// A connection must stay up this long before its failure stops counting toward the
-// fallback; otherwise a link that opens and then drops would retry forever.
-const HEALTHY_MS = 10000
-
 const INITIAL = { chunks: [], phase: 'connecting', truncated: false, final: null }
 
-// Live output of one script run.
-//
-// Opens /stream (SSE). Every chunk carries a `seq`, so duplicates from reconnects are
-// dropped and nothing is applied twice. Updates are batched per animation frame and the
-// kept text is capped at 200k chars (oldest chunks dropped first).
-//
-// If the stream breaks: catch up with /chunks?since=lastSeq, then reopen the stream from
-// there with a 1/2/5/10 s backoff. After 3 failures, fall back to polling /chunks every
-// second. A 404 means the run is gone (the runtime restarted).
+// Live output of one script run. stream.js handles reconnects and the polling fallback;
+// here updates are batched per animation frame and the kept text is capped at 200k chars
+// (oldest chunks dropped first).
 //
 // phase: connecting · live · reconnecting · polling · done · gone
 function useScriptStream(scriptId) {
@@ -568,17 +571,9 @@ function useScriptStream(scriptId) {
   useEffect(() => {
     if (!scriptId) return undefined
     let disposed = false
-    let finished = false
-    let source = null
-    let timer = null
     let frame = 0
-    let failures = 0
-    let openedAt = 0
-    let lastSeq = -1
     let pending = []
-
     setState(INITIAL)
-    const setPhase = (phase) => { if (!disposed) setState((current) => current.phase === phase ? current : { ...current, phase }) }
 
     const flush = () => {
       frame = 0
@@ -596,69 +591,26 @@ function useScriptStream(scriptId) {
       })
     }
 
-    const accept = (chunk) => {
-      if (typeof chunk?.seq !== 'number' || typeof chunk.text !== 'string' || chunk.seq <= lastSeq) return
-      lastSeq = chunk.seq
-      pending.push({ seq: chunk.seq, stream: chunk.stream, text: chunk.text })
-      if (!frame) frame = window.requestAnimationFrame(flush)
-    }
-
-    const finish = (final) => {
-      if (finished) return
-      finished = true
-      source?.close()
-      window.clearTimeout(timer)
-      if (frame) { window.cancelAnimationFrame(frame); frame = 0 }
-      flush()
-      if (!disposed) setState((current) => ({ ...current, phase: 'done', final }))
-    }
-
-    const catchUp = async () => {
-      const data = await api.scriptChunks(scriptId, lastSeq)
-      ;(data.chunks || []).forEach(accept)
-      if (!isActive(data.status)) finish({ status: data.status, exit_code: data.exit_code })
-    }
-
-    const poll = async () => {
-      if (disposed || finished) return
-      try { await catchUp() } catch (error) {
-        if (error.status === 404) { finished = true; setPhase('gone'); return }
-      }
-      if (!finished && !disposed) timer = window.setTimeout(poll, 1000)
-    }
-
-    const recover = async () => {
-      if (disposed || finished) return
-      failures += 1
-      try { await catchUp() } catch (error) {
-        if (error.status === 404) { finished = true; setPhase('gone'); return }
-      }
-      if (finished || disposed) return
-      if (failures >= MAX_STREAM_FAILURES) { setPhase('polling'); poll(); return }
-      setPhase('reconnecting')
-      timer = window.setTimeout(open, BACKOFF_MS[Math.min(failures - 1, BACKOFF_MS.length - 1)])
-    }
-
-    function open() {
-      if (disposed || finished) return
-      source = new EventSource(api.scriptStreamUrl(scriptId, lastSeq))
-      openedAt = 0
-      source.onopen = () => { openedAt = Date.now(); setPhase('live') }
-      source.onmessage = (event) => { try { accept(JSON.parse(event.data)) } catch { /* keep-alive or malformed frame */ } }
-      source.addEventListener('done', (event) => { let final = null; try { final = JSON.parse(event.data) } catch { /* ignore */ } finish(final) })
-      // EventSource would retry on its own from the start; close it and resume from lastSeq instead.
-      source.onerror = () => {
-        source.close()
-        if (openedAt && Date.now() - openedAt > HEALTHY_MS) failures = 0
-        if (!finished) recover()
-      }
-    }
-
-    open()
+    const stop = followStream({
+      url: (since) => api.scriptStreamUrl(scriptId, since),
+      poll: async (since) => {
+        const data = await api.scriptChunks(scriptId, since)
+        return { events: data.chunks, ended: !isActive(data.status), final: { status: data.status, exit_code: data.exit_code } }
+      },
+      onEvents: (chunks) => {
+        for (const chunk of chunks) if (typeof chunk.text === 'string') pending.push({ seq: chunk.seq, stream: chunk.stream, text: chunk.text })
+        if (!frame) frame = window.requestAnimationFrame(flush)
+      },
+      onPhase: (phase) => setState((current) => current.phase === phase ? current : { ...current, phase }),
+      onEnd: (final) => {
+        if (frame) { window.cancelAnimationFrame(frame); frame = 0 }
+        flush()
+        setState((current) => ({ ...current, phase: 'done', final }))
+      },
+    })
     return () => {
       disposed = true
-      source?.close()
-      window.clearTimeout(timer)
+      stop()
       if (frame) window.cancelAnimationFrame(frame)
     }
   }, [scriptId])
@@ -712,23 +664,3 @@ export function ScriptRow({ script, selected = false }) {
     <StatusBadge status={script.status} />
   </button>
 }
-
-// The code editor's look comes from the design tokens: the editor chrome here, and
-// syntax colours in styles/components/editor.css through classHighlighter's tok-* classes.
-const editorTheme = [
-  EditorView.theme({
-    '&': { color: 'var(--text-primary)', backgroundColor: 'transparent' },
-    '.cm-content': { caretColor: 'var(--accent)' },
-    '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--accent)' },
-    '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection': { backgroundColor: 'var(--editor-selection)' },
-    '.cm-gutters': { backgroundColor: 'var(--bg-sunken)', color: 'var(--text-disabled)', border: 'none', borderRight: '1px solid var(--border-subtle)' },
-    '.cm-activeLine': { backgroundColor: 'var(--accent-wash)' },
-    '.cm-activeLineGutter': { backgroundColor: 'var(--accent-wash)', color: 'var(--text-secondary)' },
-    '&.cm-focused .cm-matchingBracket': { backgroundColor: 'var(--accent-bg)', outline: '1px solid var(--accent-border)' },
-    '.cm-selectionMatch': { backgroundColor: 'var(--accent-bg)' },
-    '.cm-tooltip': { border: '1px solid var(--border-strong)', backgroundColor: 'var(--bg-input)', color: 'var(--text-body)' },
-    '.cm-tooltip-autocomplete > ul > li[aria-selected]': { backgroundColor: 'var(--accent-bg)', color: 'var(--accent)' },
-    '.cm-panels': { backgroundColor: 'var(--bg-panel)', color: 'var(--text-body)' },
-  }, { dark: true }),
-  syntaxHighlighting(classHighlighter),
-]

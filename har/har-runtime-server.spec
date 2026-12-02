@@ -9,6 +9,12 @@ import sys
 # without any extra install step on the end user's machine.
 _har_sdk_imports = collect_submodules('har')
 
+# Notebook kernels (har/runtime/kernel.py) use IPython; its PyInstaller hook brings its data
+# files and extensions. matplotlib loads the inline plot backend by name from MPLBACKEND, so
+# PyInstaller can't see that import. matplotlib itself comes from the user's packages, so
+# these are listed by name: collect_submodules would have to import matplotlib to find them.
+_notebook_imports = ['matplotlib_inline', 'matplotlib_inline.backend_inline', 'matplotlib_inline.config']
+
 # torch (installed later by uv) and user scripts import stdlib modules HAR itself never touches,
 # e.g. torch needs `timeit`. PyInstaller only bundles what it sees imported, so ship the whole
 # stdlib except GUI/test packages.
@@ -57,7 +63,7 @@ a = Analysis(
     # paths resolve.
     binaries=[],
     datas=_metadata_datas,
-    hiddenimports=_har_sdk_imports + _stdlib_imports,
+    hiddenimports=_har_sdk_imports + _notebook_imports + _stdlib_imports,
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
