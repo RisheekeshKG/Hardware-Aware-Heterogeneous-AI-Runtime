@@ -266,3 +266,15 @@ def validate_script_filename(filename: str) -> str:
     if path.name != filename or path.suffix.lower() != ".py":
         raise ValueError("Choose a single Python file with a .py extension")
     return path.name
+
+
+WORKSPACE_SUFFIXES = (".py", ".ipynb")
+
+
+def validate_workspace_filename(filename: str) -> str:
+    """A file the Scripts page can hold: one .py script or .ipynb notebook, no folders."""
+
+    path = Path(filename)
+    if path.name != filename or path.suffix.lower() not in WORKSPACE_SUFFIXES or not path.stem:
+        raise ValueError("Choose a single .py or .ipynb file")
+    return path.name

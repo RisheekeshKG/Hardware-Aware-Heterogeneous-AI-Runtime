@@ -1,5 +1,6 @@
 """The Scripts page's file workspace: list, read, save, rename, delete, and running in place."""
 
+import json
 import os
 import subprocess
 import sys
@@ -20,13 +21,15 @@ def client(tmp_path, monkeypatch):
 def test_new_workspace_starts_with_an_example(client, tmp_path):
     listing = client.get("/api/workspace").json()
     assert listing["path"] == str(tmp_path / "scripts")
-    assert [f["name"] for f in listing["files"]] == ["example.py"]
-    assert "har.offload" in client.get("/api/workspace/files/example.py").json()["content"]
+    assert [f["name"] for f in listing["files"]] == ["example.ipynb"]
+    notebook = json.loads(client.get("/api/workspace/files/example.ipynb").json()["content"])
+    assert notebook["nbformat"] == 4
+    assert any("har.offload" in "".join(cell["source"]) for cell in notebook["cells"])
 
 
 def test_example_is_not_recreated_after_deleting_it(client):
     client.get("/api/workspace")
-    assert client.delete("/api/workspace/files/example.py").status_code == 200
+    assert client.delete("/api/workspace/files/example.ipynb").status_code == 200
     assert client.get("/api/workspace").json()["files"] == []
 
 
@@ -49,7 +52,7 @@ def test_line_endings_are_saved_exactly(client, tmp_path):
     assert client.get("/api/workspace/files/crlf.py").json()["content"] == "a\r\nb\r\n"
 
 
-@pytest.mark.parametrize("name", ["../escape.py", "notes.txt", ".py", "a%2Fb.py"])
+@pytest.mark.parametrize("name", ["../escape.py", "notes.txt", ".py", ".ipynb", "a%2Fb.py", "data.json"])
 def test_rejects_names_outside_the_folder_or_not_python(client, name):
     assert client.put(f"/api/workspace/files/{name}", json={"content": "x"}).status_code in {404, 422}
 
@@ -119,3 +122,20 @@ def test_run_script_command_can_import_sibling_files(tmp_path):
     )
     assert result.returncode == 0, result.stderr
     assert "value 7" in result.stdout
+
+
+def test_notebooks_are_listed_saved_and_renamed_like_scripts(client):
+    notebook = json.dumps({"cells": [], "metadata": {}, "nbformat": 4, "nbformat_minor": 5})
+    assert client.put("/api/workspace/files/train.ipynb", json={"content": notebook}).status_code == 200
+    client.put("/api/workspace/files/helper.py", json={"content": "x = 1\n"})
+    names = [f["name"] for f in client.get("/api/workspace").json()["files"]]
+    assert "train.ipynb" in names and "helper.py" in names
+    assert client.get("/api/workspace/files/train.ipynb").json()["content"] == notebook
+    assert client.post("/api/workspace/files/train.ipynb/rename", json={"new_name": "train2.ipynb"}).status_code == 200
+    assert client.post("/api/workspace/files/train2.ipynb/rename", json={"new_name": "train2.py"}).status_code == 422
+
+
+def test_notebooks_may_be_bigger_than_scripts(client):
+    big = "x" * 2_000_000  # e.g. a notebook with plots in its outputs
+    assert client.put("/api/workspace/files/plots.ipynb", json={"content": big}).status_code == 200
+    assert client.put("/api/workspace/files/huge.py", json={"content": big}).status_code == 413

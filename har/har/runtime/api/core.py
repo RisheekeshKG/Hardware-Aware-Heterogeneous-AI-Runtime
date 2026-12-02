@@ -79,10 +79,12 @@ _disconnected_nodes: set[str] = set()
 _node_aliases: dict[str, str] = {}
 _executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="har-benchmark")
 _script_runs: dict[str, "ScriptRecord"] = {}
+# Kernels behind the notebooks open on the Scripts page (api/kernels.py).
+_kernels: dict[str, Any] = {}
 
 
 def _host_has_active_work() -> bool:
-    """Any queued/running benchmark or script = the server is still useful. Block idle shutdown."""
+    """Any queued/running benchmark, script or notebook cell = the server is still useful. Block idle shutdown."""
 
     for run in _runs.values():
         if run.status in ACTIVE_STATUSES:
@@ -90,7 +92,7 @@ def _host_has_active_work() -> bool:
     for script in _script_runs.values():
         if script.status in ACTIVE_STATUSES:
             return True
-    return False
+    return any(record.kernel.busy for record in list(_kernels.values()))
 
 
 _idle_watchdog = _install_idle_watchdog(app, has_active_work=_host_has_active_work)
