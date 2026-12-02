@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import tempfile
 import time
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -11,6 +12,7 @@ from typing import Any
 from ..benchmark import run_workload
 from .auth import _signed_headers_for
 from .schemas import ACTIVE_STATUSES, RunRecord, ScriptRecord
+from .workspace import folder_holding
 
 # After asking a worker to stop a script, how long we wait for it to report a final
 # status before giving up on it and marking the host's record stopped anyway.
@@ -132,11 +134,14 @@ def run_script_in_process(record: ScriptRecord) -> None:
     if not record.begin_running():
         return  # stopped while queued; request_stop already finalised the record
     final = "failed"  # applied last, after finished_at, so a final status always has an end time
+    # A saved file from the Scripts page runs in place in its folder (sibling imports work,
+    # output files land next to it); anything else runs from a copy in a temp folder.
+    folder = folder_holding(record.request.filename, record.request.content)
     try:
-        with tempfile.TemporaryDirectory(prefix="har-job-") as directory:
+        with nullcontext(str(folder)) if folder else tempfile.TemporaryDirectory(prefix="har-job-") as directory:
             result = run_script_in_subprocess(
                 filename=record.request.filename,
-                content=record.request.content,
+                content=None if folder else record.request.content,
                 args=record.request.args,
                 cwd=Path(directory),
                 timeout_seconds=record.request.timeout_seconds or _DEFAULT_SCRIPT_TIMEOUT_SECONDS,

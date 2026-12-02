@@ -58,6 +58,22 @@ def _file_path(name: str) -> Path:
     return workspace_dir() / name
 
 
+def folder_holding(name: str, content: str) -> Path | None:
+    """The workspace folder if `name` there holds exactly `content`, else None.
+
+    A local run of a saved workspace file uses this to run the file in place, so it can
+    import the files next to it and what it writes lands in the same folder.
+    """
+
+    try:
+        validate_script_filename(name)
+        path = workspace_dir() / name
+        with path.open(encoding="utf-8", newline="") as handle:
+            return path.parent if handle.read() == content else None
+    except (ValueError, OSError, UnicodeDecodeError):
+        return None
+
+
 def _info(path: Path) -> dict[str, Any]:
     stat = path.stat()
     return {

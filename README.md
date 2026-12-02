@@ -342,6 +342,8 @@ macOS `.dmg` and the Windows installer, and publishes them as a GitHub release.
 - Desktop app: an IDE-style Scripts page (files in `~/HAR/scripts`, tabs, autosave, ⌘↵ run,
   output console), per-computer device pages, Settings, first-launch PyTorch install with
   parallel, resumable downloads
+- Local runs start in `~/HAR/scripts`: a script can import the files next to it, and files it
+  writes land there. Runs on another computer start in a temporary folder on that computer.
 
 ### Deliberately not yet
 
@@ -369,7 +371,7 @@ macOS `.dmg` and the Windows installer, and publishes them as a GitHub release.
 | `HAR_RATE_LIMIT_WINDOW_SECONDS` | `60` | Sliding window the rate limiter counts across. |
 | `HAR_CORS_ORIGINS` | Tauri + localhost | Comma-separated allowed origins for the host API. Defaults to the Vite dev server and the Tauri webview. |
 | `HAR_CALIBRATION_DB` | `~/.har/calibration.db` | SQLite file holding per-shape latency measurements and per-backend measured bandwidths. Blow it away to reset the router's memory. |
-| `HAR_WORKSPACE_DIR` | `~/HAR/scripts` | Folder of `.py` files the desktop app's Scripts page edits. |
+| `HAR_WORKSPACE_DIR` | `~/HAR/scripts` | Folder of `.py` files the desktop app's Scripts page edits; local runs start here. |
 | `HAR_HOME` | `~/.har` | Overrides the base directory for HAR's state files (calibration DB, per-worker trusted hosts, etc.). |
 
 On SIGTERM (triggered either by the idle watchdog, the OS, or a `kill` from a terminal) the

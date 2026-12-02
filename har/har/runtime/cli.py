@@ -57,6 +57,9 @@ def run_script(
 
     previous_argv = _sys.argv
     _sys.argv = [str(script), *(script_args or [])]
+    # Like `python script.py`: the script's folder comes first on the import path, so it
+    # can import the files next to it. runpy.run_path doesn't do this for a plain file.
+    _sys.path.insert(0, str(script.resolve().parent))
     try:
         runpy.run_path(str(script), run_name="__main__")
     finally:

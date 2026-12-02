@@ -62,7 +62,7 @@ def kill_all_tracked() -> list[int]:
 def run_script_in_subprocess(
     *,
     filename: str,
-    content: str,
+    content: str | None,
     args: list[str],
     cwd: Path,
     timeout_seconds: float = DEFAULT_SCRIPT_TIMEOUT_SECONDS,
@@ -71,6 +71,9 @@ def run_script_in_subprocess(
     cancel_event: threading.Event | None = None,
 ) -> dict[str, Any]:
     """Run `content` as `cwd/filename` in a fresh Python subprocess.
+
+    With `content=None` the file already at `cwd/filename` runs as it is and is never
+    written to (a saved workspace file runs in place).
 
     If `on_chunk(stream, text)` is given, it's invoked as each line (or bounded chunk) of
     stdout/stderr arrives — this is what lets the UI stream output live instead of the
@@ -98,7 +101,8 @@ def run_script_in_subprocess(
         }
 
     script_path = cwd / filename
-    script_path.write_text(content, encoding="utf-8")
+    if content is not None:
+        script_path.write_text(content, encoding="utf-8", newline="")
 
     # Frozen vs dev: in a PyInstaller build, `sys.executable` is the har-runtime-server
     # bootloader, so re-invoking ourselves with `run-script <path>` reuses the bundled

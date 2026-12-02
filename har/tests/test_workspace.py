@@ -1,4 +1,9 @@
-"""The Scripts page's file workspace: list, read, save, rename, delete."""
+"""The Scripts page's file workspace: list, read, save, rename, delete, and running in place."""
+
+import os
+import subprocess
+import sys
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -60,3 +65,57 @@ def test_rename_and_conflicts(client):
 
 def test_delete_missing_file_is_404(client):
     assert client.delete("/api/workspace/files/nope.py").status_code == 404
+
+
+def _run(client, filename, content):
+    script_id = client.post("/api/scripts", json={"filename": filename, "content": content, "timeout_seconds": 30}).json()["id"]
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline:
+        record = client.get(f"/api/scripts/{script_id}").json()
+        if record["status"] not in {"queued", "running"}:
+            return record
+        time.sleep(0.05)
+    raise AssertionError("script did not finish")
+
+
+MAIN = "import helper\nopen('out.txt', 'w').write(str(helper.VALUE))\nprint('value', helper.VALUE)\n"
+
+
+def test_saved_file_runs_in_its_folder_untouched(client, tmp_path):
+    """Sibling imports work, output files land next to the script, and the file isn't rewritten."""
+
+    client.put("/api/workspace/files/helper.py", json={"content": "VALUE = 42\n"})
+    client.put("/api/workspace/files/main.py", json={"content": MAIN})
+    main = tmp_path / "scripts" / "main.py"
+    os.utime(main, (1_000_000_000, 1_000_000_000))  # a rewrite would change this
+
+    record = _run(client, "main.py", MAIN)
+    assert record["status"] == "completed", record
+    assert "value 42" in record["output"]
+    assert (tmp_path / "scripts" / "out.txt").read_text() == "42"
+    assert main.stat().st_mtime == 1_000_000_000
+
+
+def test_unsaved_content_runs_from_a_copy(client, tmp_path):
+    client.put("/api/workspace/files/main.py", json={"content": MAIN})
+    other = "import os\nprint('cwd', os.getcwd())\n"
+
+    record = _run(client, "main.py", other)
+    assert record["status"] == "completed", record
+    assert str(tmp_path / "scripts") not in record["output"]
+    assert (tmp_path / "scripts" / "main.py").read_text() == MAIN
+
+
+def test_run_script_command_can_import_sibling_files(tmp_path):
+    """The frozen app runs scripts through `run-script` (runpy), which must behave like `python script.py`."""
+
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "helper.py").write_text("VALUE = 7\n")
+    (project / "main.py").write_text("import helper\nprint('value', helper.VALUE)\n")
+    result = subprocess.run(
+        [sys.executable, "-c", "from har.runtime.cli import app; app()", "run-script", str(project / "main.py")],
+        cwd=tmp_path, capture_output=True, text=True, timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "value 7" in result.stdout
