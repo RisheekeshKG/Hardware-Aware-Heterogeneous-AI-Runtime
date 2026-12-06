@@ -1,5 +1,4 @@
 import pytest
-import torch
 
 from har.runtime.benchmark import run_matmul, run_workload
 from har.runtime.devices import backend_available

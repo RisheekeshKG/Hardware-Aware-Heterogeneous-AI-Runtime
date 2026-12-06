@@ -2,23 +2,17 @@
 
 from __future__ import annotations
 
-import os
-from pathlib import Path
-import contextlib
-import io
-import runpy
+import json
 import socket
-import sys
 import tempfile
 import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
-
-import json
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
@@ -30,6 +24,9 @@ from .api.schemas import ACTIVE_STATUSES, StoppableRun
 from .benchmark import run_workload
 from .devices import discover_devices, get_device_info, system_info
 from .discovery import DiscoveryBeacon
+from .graceful_shutdown import install as _install_graceful_shutdown, on_shutdown as _on_shutdown
+from .idle_shutdown import install as _install_idle_watchdog
+from .rate_limit import install as _install_rate_limiter
 
 
 class WorkerRun:
@@ -127,10 +124,6 @@ def _worker_has_active_work() -> bool:
     return False
 
 
-from .graceful_shutdown import install as _install_graceful_shutdown, on_shutdown as _on_shutdown  # noqa: E402
-from .idle_shutdown import install as _install_idle_watchdog  # noqa: E402
-from .rate_limit import install as _install_rate_limiter  # noqa: E402
-
 _idle_watchdog = _install_idle_watchdog(worker_app, has_active_work=_worker_has_active_work)
 _rate_limiter = _install_rate_limiter(worker_app, limited_paths=["/worker/scripts", "/worker/runs"])
 
@@ -220,7 +213,7 @@ async def _require_trusted(request: Request) -> None:
     backward compatibility with hosts that paired before this version.
     """
 
-    from .signing import HMAC_SIGNATURE_HEADER, HMAC_TIMESTAMP_HEADER, verify_signature
+    from .signing import HMAC_SIGNATURE_HEADER, verify_signature
 
     client = _client_ip(request)
     if client in LOOPBACK_CLIENTS:

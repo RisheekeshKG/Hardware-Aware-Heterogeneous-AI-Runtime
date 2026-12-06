@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-import platform
 import os
+import platform
 import subprocess
 import sys
-from collections.abc import Callable
 
 import psutil
 

@@ -1,8 +1,5 @@
 """Tests for the HAR SDK router + calibration cache."""
 
-import tempfile
-from pathlib import Path
-
 import pytest
 
 from har.calibration import CalibrationCache

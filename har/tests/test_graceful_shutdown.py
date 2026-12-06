@@ -1,7 +1,5 @@
 """Tests for the SIGTERM-triggered cleanup path."""
 
-import threading
-
 from har.runtime import graceful_shutdown, subprocess_runner
 
 
