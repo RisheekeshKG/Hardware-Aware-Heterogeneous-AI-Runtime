@@ -2,7 +2,7 @@
 
 Run with:
 
-    har execute scripts/offload_demo.py
+    har execute examples/offload_demo.py
 
 HAR times each function on each device the first time it sees that call shape, caches the
 measurement, and uses the cache (plus a transfer-cost estimate) to pick a device on later calls.

@@ -1,434 +1,227 @@
-# HAR Runtime
+<p align="center">
+  <img src="desktop/src-tauri/icons/icon.svg" width="96" height="96" alt="HAR Runtime logo">
+</p>
 
-A Python runtime that routes individual function calls across the devices on your
-personal LAN. Decorate a function with `@har.offload`, run your script with `har
-execute`, and HAR picks the device per call based on measured latency and transfer
-cost — CPU on your laptop, MPS on a Mac, CUDA on a Windows gaming rig, whatever
-is cheapest for the inputs you handed it.
+<h1 align="center">HAR Runtime</h1>
 
-HAR is a *dispatcher*, not a compiler. It assumes you already know how to write
-PyTorch / numpy / arbitrary Python. It handles **where** the work runs.
+<p align="center">
+  <strong>Use every computer you own as one machine for PyTorch.</strong><br>
+  Write notebooks and scripts on your laptop. Run them on whichever of your computers has the right hardware.
+</p>
 
-> **Not Ray, not Dask, not Modal.** Those assume a cluster or cloud account. HAR
-> assumes two to five personal machines on the same Wi-Fi. One liner install,
-> no DevOps, no YAML.
+<p align="center">
+  <a href="https://github.com/RisheekeshKG/Hardware-Aware-Heterogeneous-AI-Runtime/actions/workflows/ci.yml"><img src="https://github.com/RisheekeshKG/Hardware-Aware-Heterogeneous-AI-Runtime/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/RisheekeshKG/Hardware-Aware-Heterogeneous-AI-Runtime/releases/latest"><img src="https://img.shields.io/github/v/release/RisheekeshKG/Hardware-Aware-Heterogeneous-AI-Runtime" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="Python 3.12">
+  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-555" alt="macOS and Windows">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
+</p>
 
----
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="docs/">Docs</a> ·
+  <a href="#roadmap">Roadmap</a>
+</p>
+
+<p align="center">
+  <img src="docs/assets/notebook.png" alt="A notebook in HAR: each cell prints the computer and accelerator it ran on, here an Apple MPS GPU" width="900">
+</p>
+
+You have a MacBook you like writing code on and a PC with an NVIDIA GPU under the desk. HAR
+turns them into one workspace: a desktop app on each, paired with one click, and your code goes
+to whichever computer and device should run it.
+
+## Highlights
+
+- **Notebooks and scripts in one app.** Jupyter-compatible `.ipynb` notebooks and Python
+  scripts, with live output, Stop, and files that open unchanged in Jupyter or VS Code.
+- **The right device for each call.** `@har.offload` measures a function on CPU, Apple MPS and
+  CUDA, counts the cost of moving its inputs, and runs each call where it's cheapest.
+- **Pair a computer in one click.** Computers on your network find each other. Nothing runs on
+  a computer until someone at it clicks **Accept**, and every request is signed.
+- **Run on any paired computer.** Send a script to the GPU PC and watch its output stream back.
+- **Nothing to set up but the app.** It carries its own Python and installs the right PyTorch
+  build (MPS or CUDA) on first launch. No Python install, no cluster, no cloud account, no YAML.
+
+## The idea: code and data travel to the compute
+
+Your variables stay where you work. When a function or a notebook cell runs somewhere else, HAR
+sends the code and only the data it reads, runs it there, and brings the results back.
+
+```mermaid
+flowchart LR
+  subgraph mac["Your Mac, where you work"]
+    code["Function or cell"]
+    vars["Your variables"]
+    local["CPU or Apple MPS"]
+  end
+  subgraph pc["Your GPU PC"]
+    gpu["CUDA"]
+  end
+  code -->|"code + the data it reads"| local
+  code -->|"code + the data it reads"| gpu
+  local -->|results| vars
+  gpu -->|results| vars
+```
+
+| You write | HAR sends | It runs on | Status |
+|---|---|---|---|
+| A script | the file | any paired computer | **Works today** |
+| A function with `@har.offload` | the call and its arguments | the best device on this computer | **Works today** |
+| A notebook cell | the cell | this computer | **Works today** |
+| A notebook cell | the cell and the variables it reads | another computer; results come back | In progress |
+| A function with `@har.offload` | the call and its arguments | another computer's GPU | Planned |
 
 ## Install
 
-One `pip install har` gets you everything — the `@har.offload` SDK, the
-host/worker services as a subpackage, and the `har` CLI. The desktop app is a
-separate installer because it bundles a Rust shell + React UI.
+Download the app for each computer from
+[Releases](https://github.com/RisheekeshKG/Hardware-Aware-Heterogeneous-AI-Runtime/releases/latest).
+
+| Platform | File | First launch |
+|---|---|---|
+| macOS, Apple silicon | `HAR Runtime_<version>_aarch64.dmg` | Not notarised yet: right-click the app → **Open** |
+| Windows x64 | `HAR Runtime_<version>_x64-setup.exe` | Not signed yet: SmartScreen → **More info** → **Run anyway** |
+
+The installer is about 50 MB. On first launch HAR installs PyTorch into its own folder: about
+150 MB on a Mac, about 2.8 GB for the CUDA build on a PC with an NVIDIA GPU. The download runs
+in parallel pieces, resumes after a dropped connection and is checked against its published hash.
+
+> [!NOTE]
+> Notebooks are new in 1.1. Until 1.1 is released, [build the app from source](CONTRIBUTING.md#set-up).
+
+**Just the Python SDK and the `har` command:**
 
 ```bash
-pip install -e har/          # SDK + services + `har` CLI
-# or from PyPI once 1.x stabilises:  pip install har
+git clone https://github.com/RisheekeshKG/Hardware-Aware-Heterogeneous-AI-Runtime.git
+pip install -e Hardware-Aware-Heterogeneous-AI-Runtime/har
 ```
-
-For the desktop app, download the installer from
-[GitHub Releases](https://github.com/RisheekeshKG/Hardware-Aware-Heterogeneous-AI-Runtime/releases)
-or build it from source (see **Development** below).
-
-### Desktop app (host or worker, with a UI)
-
-Download the installer for your OS from
-[GitHub Releases](https://github.com/RisheekeshKG/Hardware-Aware-Heterogeneous-AI-Runtime/releases).
-The installer is about 50 MB and includes the HAR runtime. On first launch HAR installs
-PyTorch into its own folder: about 150 MB on a Mac, about 2.8 GB for the CUDA build on
-Windows with an NVIDIA GPU. That step needs internet once; no Python install is needed on
-any machine.
-
-The big PyTorch file is downloaded in 8 parallel pieces (several times faster where the
-PyTorch CDN throttles single connections), continues where it stopped after a cancel or a
-dropped connection, and is checked against its published sha256. Downloads are kept in the
-app's `wheels` folder (Settings → PyTorch shows where), so Repair/Reinstall never download
-it again. To set up another Windows PC without the 2.8 GB download, copy the `torch-….whl`
-from that folder into the same folder on the new PC before installing; HAR checks the hash
-and uses it.
-
-| Platform | File | Notes |
-|---|---|---|
-| macOS (Apple Silicon) | `HAR Runtime_<version>_aarch64.dmg` | Not notarised yet — right-click → Open on first launch |
-| Windows (x64) | `HAR Runtime_<version>_x64-setup.exe` | SmartScreen will warn until code signing is in place |
-
----
 
 ## Quick start
 
-### 1. One machine, your Python script
+### 1. Run a notebook
+
+Open the app, go to **Scripts** and click **New notebook**. Write a cell and press Shift+↵.
+Variables stay between cells; **Run all**, **Interrupt** and **Restart** are in the toolbar.
+Notebooks are saved in `~/HAR/scripts`.
+
+To see the whole flow at once, copy [`examples/two-computers.ipynb`](examples/two-computers.ipynb)
+into `~/HAR/scripts` and open it. Every cell prints the computer and accelerator it ran on.
+
+### 2. Pair a second computer
+
+1. On the GPU PC: **Settings → Role → Worker**.
+2. On your Mac: **Devices → Add device**. The PC shows up in the list; click **Connect**. If
+   it's on another subnet, type its address (shown on its Settings page) under **Connect by
+   address**.
+3. On the PC: click **Accept**.
+
+### 3. Run a script there
+
+Open a `.py` file on the **Scripts** page, pick the PC in the **Run on** menu and press ⌘↵.
+Output streams back live, and **Stop** ends the whole process tree on the PC.
+
+### 4. Let HAR pick the device for a function
 
 ```python
-# demo.py
+# matmul.py
 import torch
 import har
 
 @har.offload
 def matmul(size: int) -> torch.Tensor:
-    L = torch.randn(size, size)
-    R = torch.randn(size, size)
-    return L @ R
+    a, b = torch.randn(size, size), torch.randn(size, size)
+    return a @ b
 
-print(matmul(2048).shape)
+for _ in range(5):
+    matmul(2048)
 ```
 
-```bash
-har execute demo.py
+```console
+$ har execute matmul.py
+
+HAR routing decisions:
+  __main__.matmul: mps (Apple MPS) in 114.39 ms — cheapest measured option
 ```
 
-HAR times the call on each available backend (CPU, MPS, CUDA), caches the
-measurements per argument shape in `~/.har/calibration.db`, and picks the
-cheapest device for next time. On exit it prints the routing decisions:
+HAR keeps its measurements per function and argument shape in `~/.har/calibration.db`, so the
+next run starts with the right answer. Pin a device with `@har.offload(device="cuda")`.
+More in [`examples/`](examples/).
 
-```
-__main__.matmul: mps (Apple MPS) in 112.89 ms — cheapest measured option
-```
+## How it works
 
-### 2. Two machines on your LAN
-
-- **Machine A** (your Mac): open the desktop app → **Devices → Role → Host**.
-- **Machine B** (your Windows PC with the 3050): open the app → **Devices →
-  Role → Worker**. Copy its LAN address, e.g. `http://192.168.1.42:9000`.
-- On A: **Devices → Add device** → paste the address, click **Connect**. Or let
-  LAN broadcast find B automatically and click **Connect** on the discovered row.
-- On B: the Accept/Decline prompt appears. Click **Accept**.
-
-A can now offload work to B. From any script running on A:
-
-```python
-import har
-
-@har.offload           # Default policy: router picks between local CPU/MPS and B's CUDA
-def embed(docs): ...
-```
-
-A per-shape calibration cache fills in after a few calls; from then on HAR
-submits the batch to whichever device has the lowest measured latency plus
-estimated transfer cost over the LAN.
-
----
-
-## Core concepts
-
-### Roles
-
-Every HAR install is in one of three roles at a time:
-
-| Role | What it does | Which ports are bound |
-|---|---|---|
-| **Host** | Dispatches work. Keeps the roster of connected workers. Owns the SDK's router. | `:8000` (API) |
-| **Worker** | Accepts jobs from accepted hosts. Runs them in an OS-isolated subprocess with a timeout. | `:8000` (API, loopback-only control), `:9000` (worker service) |
-| **Standalone** | Local-only; no LAN exposure. For when you just want the SDK on one laptop. | `:8000` (API, loopback-only) |
-
-Role switches use a mutex-guarded `stop → spawn` cycle so overlapping clicks
-can't leave orphan processes.
-
-### Placement policy
-
-Per-call routing uses this cost model:
-
-```
-cost(device, call) = measured_latency(device, shape) + transfer_bytes / bandwidth(device)
-```
-
-- First call for a given `(function, shape)` pair runs on the current device and
-  records a sample.
-- Subsequent calls pick the device with minimum cost. Hysteresis (10% default)
-  prevents thrashing when two devices are nearly tied.
-- Transfer bandwidth is approximated per-link: ~12 GB/s for CUDA (PCIe), ~40 GB/s
-  for MPS (unified memory), gigabit for LAN.
-
-Cache lives at `~/.har/calibration.db`. Blow it away to reset.
-
-### Trust and auth
-
-- Pairing is **human-gated**: a worker only accepts a host after the person at
-  the worker machine clicks Accept.
-- Accepted hosts land in `~/.har-runtime/trusted-hosts.json`. The worker's UI
-  shows every trusted host and offers a per-host **Revoke** button.
-- Every host→worker request is **HMAC-signed** with a per-host secret the worker
-  minted on accept. 60-second freshness window, constant-time compare. See
-  [`src/har_runtime/signing.py`](src/har_runtime/signing.py).
-- Pre-HMAC hosts fall back to IP-based ACL so a mixed-version LAN keeps working
-  during rollout. New installs always use HMAC.
-
-### Script isolation
-
-User scripts run in a dedicated OS subprocess, not a thread. That means:
-
-- A crashing or hanging script can only harm its own process.
-- Timeouts are enforced via `SIGKILL` on the whole process group (POSIX
-  `killpg`, Windows `taskkill /F /T`) — grandchildren get killed too.
-- Duration measurements come from `time.monotonic()` inside the subprocess, so
-  wall-clock skew between host and worker can't poison the "Remote execute" number.
-- Default timeout is 10 min; override per-run with `timeout_seconds` on the
-  `ScriptRunRequest`.
-
----
-
-## Architecture
+Every computer runs the same app: a Rust shell, a React UI, and the HAR runtime, a bundled
+Python process. The host runs your notebooks and scripts and sends work to paired workers.
 
 ```mermaid
 flowchart LR
-  subgraph UI_Local["UI (localhost loopback)"]
-    UI[Tauri window<br/>polls every 3s]
+  subgraph host["Host: your Mac"]
+    ui["App"] --> api["Runtime :8000"]
+    api --> kernels["Notebook kernels"]
+    api --> runs["Script runs"]
   end
-
-  subgraph Host["Host machine · 10.0.0.5"]
-    direction TB
-    HTauri[Rust shell<br/>parent] -->|spawn child| HAPI
-    HAPI[har-runtime-server<br/>TCP :8000]
-    HAPI --- HTPool["ThreadPool<br/>per-script subprocess"]
-    HAPI --- HLocks["ROLE_SWITCH mutex<br/>_node_secrets"]
-    HAPI --- HFS["~/.har/calibration.db<br/>~/.har-runtime/*.json"]
-    HListen[UDP :9471<br/>discovery listener]
-    HAPI --- HListen
+  subgraph worker["Worker: your GPU PC"]
+    w["Worker :9000"] --> wruns["Script runs"]
   end
-
-  subgraph Worker["Worker machine · 10.0.0.7"]
-    direction TB
-    WTauri[Rust shell] -->|spawn x2| WAPI
-    WTauri -->|spawn x2| WJob
-    WAPI[API proxy<br/>TCP :8000<br/>loopback-only control]
-    WJob[Worker service<br/>TCP :9000]
-    WJob --- WReg["_registration_loop<br/>heartbeat 5s"]
-    WJob --- WBeacon["DiscoveryBeacon<br/>UDP broadcast 2s"]
-    WJob --- WTrust["_trusted_hosts<br/>_host_secrets (HMAC)"]
-  end
-
-  UI -.->|HTTP loopback| HAPI
-  HAPI ==>|TCP :9000<br/>register · heartbeat · jobs<br/>HMAC-signed| WJob
-  WBeacon -.->|UDP :9471<br/>SO_BROADCAST| HListen
+  api ==>|"signed requests: code, data, output"| w
+  w -.->|"UDP broadcast: I'm here"| api
 ```
 
-### Script execution lifecycle
+- **Placement.** `cost = measured run time for this input shape + bytes to move ÷ measured
+  bandwidth`. HAR runs each warm call on the cheapest device, with hysteresis so near-ties don't
+  flip back and forth. Bandwidth is measured on each computer, never guessed.
+- **Trust.** A worker runs jobs only for hosts a person accepted there. Requests are signed with
+  HMAC-SHA256 and a per-host secret, and expire after 60 s. Traffic is signed, not encrypted, so
+  use HAR on networks you trust ([SECURITY.md](SECURITY.md)).
+- **Isolation.** Every script runs in its own process with a timeout, and Stop kills its whole
+  process tree. Every notebook gets its own kernel.
 
-```mermaid
-sequenceDiagram
-  autonumber
-  participant User as `har execute foo.py`
-  participant H as Host API :8000
-  participant W as Worker :9000
-  participant Sub as Isolated subprocess
+Read [How HAR works](docs/architecture.md) for the full picture.
 
-  Note over User,H: idempotency_key dedupes retries
-  User->>H: POST /api/scripts  → 202 Accepted
-  H->>H: validate target node online<br/>(or 400 before creating record)
+## How HAR compares
 
-  Note over H,W: HMAC-signed, 60s freshness
-  H->>W: POST /worker/scripts<br/>X-HAR-Timestamp, X-HAR-Signature
-  W->>W: _require_trusted: verify signature<br/>(or IP ACL fallback)
-  W->>Sub: subprocess.Popen(..., start_new_session=True)
-  Note right of Sub: time.monotonic() start
+HAR is deliberately small. If you have a cluster or a cloud budget, the tools below are the
+better fit.
 
-  loop every 0.25s
-    H->>W: GET /worker/scripts/{id} (signed)
-    W-->>H: status
-  end
+| | HAR | Ray | Dask | Modal | Jupyter |
+|---|---|---|---|---|---|
+| Built for | 2–5 computers you own, one network | Clusters, any size | Parallel Python on clusters | Cloud GPUs | One computer |
+| Setup on each computer | Install the app, click Accept | Python env + `ray start` | Python env + scheduler/workers | None (cloud account) | Python env |
+| Python environments | Bundled, the same everywhere | You keep them in step | You keep them in step | Built in the cloud | Yours |
+| Picks the device per call | Yes, from measurements | You request resources | You choose workers | You choose a GPU type | No |
+| Desktop app | Yes | Web dashboard | Web dashboard | Web dashboard | Web UI |
 
-  Note right of Sub: SIGKILL process group<br/>on timeout
-  Sub-->>W: exit_code, stdout, execute_seconds
-  W-->>H: snapshot with monotonic execute_seconds
+## Roadmap
 
-  H-->>User: snapshot, timings, output
-```
+- [x] `@har.offload`: measured per-call placement across this computer's devices
+- [x] Scripts on any paired computer, with live output and Stop
+- [x] Notebooks: `.ipynb`, rich output, inline plots, interrupt and restart
+- [x] Human-approved pairing and signed requests
+- [x] PyTorch installed on first launch, with parallel, resumable downloads
+- [ ] Notebook cells on another computer, with the variables they read *(in progress)*
+- [ ] `%pip install` inside notebooks
+- [ ] `@har.offload` to another computer's GPU
+- [ ] Signed and notarised installers
+- [ ] A job queue that survives restarts
 
----
+Not planned: Kubernetes, cloud offload, and coordinating several hosts. HAR is for the
+computers on your desk.
 
-## Hardware support
+## Documentation
 
-| Backend | Runtime availability check | Memory source | Utilization probe |
-|---|---|---|---|
-| **CPU** | Always | `psutil.virtual_memory()` | `psutil.cpu_percent()` |
-| **Apple MPS** | `torch.backends.mps.is_available()` | `torch.mps.recommended_max_memory()` minus `current_allocated_memory()` | *Not exposed by Apple without `sudo powermetrics`* |
-| **NVIDIA CUDA** | `torch.cuda.is_available()` | `torch.cuda.mem_get_info()` | `pynvml.nvmlDeviceGetUtilizationRates()` with `nvidia-smi` fallback |
+- [How HAR works](docs/architecture.md): components, roles, kernels, placement, trust
+- [Reference](docs/reference.md): CLI, Python SDK, environment variables, ports, files
+- [The desktop app](docs/desktop-app.md): pages, notebooks, keyboard shortcuts
+- [UI style guide](docs/ui-style-guide.md): design tokens and rules for the app
+- [Examples](examples/)
 
-CPU detection reads the real brand and max frequency on each OS:
+## Contributing
 
-- macOS: `sysctl machdep.cpu.brand_string` + `hw.cpufrequency_max`
-- Linux: `/proc/cpuinfo` `model name` + `cpu MHz`
-- Windows: `Win32_Processor.Name` + `.MaxClockSpeed` (wmic first, PowerShell
-  `Get-CimInstance` fallback for Windows 11 24H2+)
-
----
-
-## CLI reference
-
-```bash
-har devices                           # list CPU/MPS/CUDA on this machine
-har execute script.py [-- args]       # run script with SDK pre-loaded, print routing decisions
-har host --advertise-url ...          # start as host
-har worker --coordinator ...          # start as worker, auto-register with host
-har discover                          # one-shot LAN scan
-har connect --host ... --worker ...   # pair without the UI
-har benchmark matmul --size 4096 --backend cuda   # built-in micro-benchmarks (dev tool)
-```
-
-`har --help` and `har <command> --help` have the full option list.
-
----
-
-## Environment parity
-
-Workers refuse jobs they can't actually run — or at least surface the mismatch
-before the user wonders why nothing happened. The host can call
-`/api/nodes/{id}/env-hash` and get:
-
-```json
-{
-  "host":   { "python": "3.12.9", "packages": {"torch": "2.14.1", ...}, "hash": "..." },
-  "worker": { "python": "3.12.9", "packages": {"torch": "2.11.0", ...}, "hash": "..." },
-  "mismatches": ["torch: 2.14.1 / worker 2.11.0"],
-  "compatible": false
-}
-```
-
-HAR checks:
-- Python major.minor.patch
-- `torch`, `numpy`, `psutil`, `fastapi`, `uvicorn`, `httpx`, `pydantic`, `pynvml`
-
-Future: block dispatch when `compatible == false` instead of just warning. Open
-to feedback on which other packages should land in the key set.
-
----
-
-## Development
-
-```bash
-python -m venv .venv
-source .venv/bin/activate              # or .venv\Scripts\activate on Windows
-pip install -e "har/[test]"             # SDK + services + test deps
-cd har && pytest                        # ~100 tests, ~10 s
-```
-
-### Desktop app from source
-
-```bash
-./scripts/build-sidecar.sh              # PyInstaller runtime + bundled uv (Windows: build-sidecar.ps1)
-cd desktop
-npm ci
-npm run desktop:dev                     # live-reload app
-npm run desktop:build                   # app/installer in src-tauri/target/release/bundle/
-```
-
-`npm run lint` must pass; it catches a component used without an import.
-
-### CI
-
-[`ci.yml`](.github/workflows/ci.yml) runs on every push to `main` and every PR, on macOS
-and Windows (the two platforms HAR ships for):
-
-- **Python tests**: `pytest` on Python 3.12, the version the app bundles.
-- **Desktop app**: ESLint, the Vite build, and `cargo check` of the Rust shell (which has
-  macOS- and Windows-only code paths).
-
-[`release.yml`](.github/workflows/release.yml) runs on a `v*` tag: it runs CI, builds the
-macOS `.dmg` and the Windows installer, and publishes them as a GitHub release.
-
----
-
-## Status
-
-### Working
-
-- `@har.offload` SDK with per-shape calibration + hysteresis
-- `har execute` CLI
-- Host/Worker/Standalone roles, mutex-serialized switching
-- LAN discovery via UDP broadcast, discovered-vs-connected dedupe. Broadcasts stay on one
-  subnet; a computer behind another router joins with **Connect by address**
-- Human-approved pairing, trusted-host revoke, HMAC-signed requests
-- Subprocess isolation, SIGKILL-tree on timeout, monotonic durations
-- Idempotency keys on script submission
-- Live script output (SSE, resumes after a dropped connection) and Stop for running scripts
-- Desktop app: an IDE-style Scripts page (files in `~/HAR/scripts`, tabs, autosave, ⌘↵ run,
-  output console), per-computer device pages, Settings, first-launch PyTorch install with
-  parallel, resumable downloads
-- Local runs start in `~/HAR/scripts`: a script can import the files next to it, and files it
-  writes land there. Runs on another computer start in a temporary folder on that computer.
-
-### Deliberately not yet
-
-| Gap | Why it's not shipped yet |
-|---|---|
-| Durable job queue | Scheduled; schema change is isolated to its own PR |
-| Code-signed installers | Needs paid Apple Developer ID + Windows EV cert |
-| Multi-host coordination | HAR assumes one host, many workers; multi-host election is out of scope for 1.x |
-
-### Won't do
-
-- Kubernetes integration. If you're at K8s scale you want
-  [NVIDIA KAI Scheduler](https://github.com/NVIDIA/KAI-Scheduler), not HAR.
-- Cloud offload. HAR is for machines you own.
-
----
-
-## Environment variables
-
-| Variable | Default | Purpose |
-|---|---|---|
-| `HAR_IDLE_TIMEOUT_SECONDS` | `3600` (1 hour) | Host API and worker service exit via SIGTERM if there are no HTTP requests (excluding `/health`) and no running jobs for this many seconds. Prevents orphan processes from pinning ports 8000 / 9000 forever. Set to `0` to disable. |
-| `HAR_RATE_LIMIT_PER_MIN` | `10` | Per-source-IP rate limit on job submission endpoints (`POST /api/scripts`, `POST /api/runs`, and the worker equivalents). Over the limit → `429 Too Many Requests` with `Retry-After`. Set to `0` to disable. |
-| `HAR_RATE_LIMIT_WINDOW_SECONDS` | `60` | Sliding window the rate limiter counts across. |
-| `HAR_CORS_ORIGINS` | Tauri + localhost | Comma-separated allowed origins for the host API. Defaults to the Vite dev server and the Tauri webview. |
-| `HAR_CALIBRATION_DB` | `~/.har/calibration.db` | SQLite file holding per-shape latency measurements and per-backend measured bandwidths. Blow it away to reset the router's memory. |
-| `HAR_WORKSPACE_DIR` | `~/HAR/scripts` | Folder of `.py` files the desktop app's Scripts page edits; local runs start here. |
-| `HAR_HOME` | `~/.har` | Overrides the base directory for HAR's state files (calibration DB, per-worker trusted hosts, etc.). |
-
-On SIGTERM (triggered either by the idle watchdog, the OS, or a `kill` from a terminal) the
-server marks every queued / running job as failed with a clear reason, kills any tracked
-subprocess trees, and lets uvicorn drain in-flight HTTP connections normally. No orphan
-`python` processes and no "scripts stuck running" entries in the UI history.
-
-## Networking summary
-
-| Protocol | Port | Scope | Purpose |
-|---|---|---|---|
-| UDP | 9471 | LAN broadcast | Service discovery; never carries job data |
-| TCP | 8000 | LAN (host), loopback (worker/standalone) | Host API, UI, control plane |
-| TCP | 9000 | LAN | Worker jobs. HMAC-signed from paired hosts |
-
-### Firewall
-
-- **Linux** (`ufw`): `sudo ufw allow 9471/udp && sudo ufw allow 8000/tcp && sudo ufw allow 9000/tcp`
-- **Windows**: allow inbound on UDP 9471, TCP 8000, TCP 9000
-- **macOS**: no action needed by default
-
----
-
-## Project layout
-
-```
-har/                                  # pip install har — the whole Python package
-├── pyproject.toml
-├── har-runtime-server.spec           # PyInstaller spec for the desktop app's runtime
-├── har/
-│   ├── __init__.py                   # public SDK: offload, devices, map, where_did_it_run
-│   ├── decorator.py, router.py       # @offload + cost model with hysteresis
-│   ├── calibration.py                # SQLite cache of measured latencies
-│   ├── execute.py, inventory.py      # move tensors and run; discover CPU/MPS/CUDA
-│   └── runtime/                      # host + worker services
-│       ├── api/                      # host API (FastAPI, :8000), one module per area
-│       ├── worker.py                 # worker service (FastAPI, :9000)
-│       ├── cli.py                    # the `har` command
-│       ├── subprocess_runner.py      # isolated script runs, stop, kill-tree
-│       ├── torch_install.py          # first-launch PyTorch install (parallel, resumable)
-│       └── …                         # signing, discovery, devices, benchmarks, shutdown
-└── tests/
-
-desktop/                              # the desktop app (Tauri: Rust shell + React UI)
-├── src-tauri/                        # Rust shell: starts the runtime, installs PyTorch
-└── src/                              # React UI — see docs/current-ui.md
-    ├── App.jsx, state.jsx, api.js, helpers.js, ui.jsx
-    ├── pages/                        # Overview, Scripts, Devices, Settings, Benchmarks, Setup
-    └── styles/                       # theme.css (colours) + app.css
-
-scripts/                              # build-sidecar.sh/.ps1, windows-installer.iss, offload_demo.py
-docs/                                 # current-ui.md, style.md
-.github/workflows/                    # ci.yml, release.yml
-```
-
----
+Bug reports, fixes and ideas are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers setting up,
+running the tests and the project layout. Report security problems privately, as described in
+[SECURITY.md](SECURITY.md).
 
 ## License
 
-TBD before 1.0 final. Expect MIT or Apache-2.0.
+[MIT](LICENSE)

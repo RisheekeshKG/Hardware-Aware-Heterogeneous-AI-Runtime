@@ -1,11 +1,25 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "har"
 version = "1.1.0"
-description = "Hardware-Aware Runtime: @har.offload decorator plus host/worker services that route Python work across CPU, Apple MPS, and NVIDIA CUDA on your personal LAN."
+description = "Use every computer you own as one machine for PyTorch: notebooks and scripts in one desktop app, scripts on any paired Mac or PC, and @har.offload picks the best device for each call."
+license = "MIT"
+authors = [{ name = "Risheekesh K G" }]
+keywords = ["pytorch", "gpu", "cuda", "mps", "notebook", "distributed", "lan", "offload"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: System :: Distributed Computing",
+]
 requires-python = ">=3.11"
 dependencies = [
     "psutil>=5.9",
@@ -24,6 +38,11 @@ gpu-metrics = ["nvidia-ml-py>=12.0"]
 
 [project.scripts]
 har = "har.runtime.cli:app"
+
+[project.urls]
+Repository = "https://github.com/RisheekeshKG/Hardware-Aware-Heterogeneous-AI-Runtime"
+Issues = "https://github.com/RisheekeshKG/Hardware-Aware-Heterogeneous-AI-Runtime/issues"
+Releases = "https://github.com/RisheekeshKG/Hardware-Aware-Heterogeneous-AI-Runtime/releases"
 
 [tool.setuptools.packages.find]
 include = ["har*"]

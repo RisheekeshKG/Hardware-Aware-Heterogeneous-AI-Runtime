@@ -243,7 +243,7 @@ export function AddDeviceDialog({ onClose }) {
     <div className="section-heading compact" style={{ marginTop: 22 }}><div><span className="eyebrow">OR CONNECT BY ADDRESS</span></div></div>
     <Field label="Device address"><input value={workerUrl} onChange={(event) => setWorkerUrl(event.target.value)} placeholder="192.168.1.25:9000" disabled={waiting} spellCheck={false} /></Field>
     <Field label="Nickname" optional><input value={name} onChange={(event) => setName(event.target.value)} placeholder="Office computer" /></Field>
-    <div className="advanced-note">{waiting ? 'Waiting for someone to click Accept on the other computer (up to 2 minutes)...' : 'Set the other computer to Worker on its Devices page. After you connect, click Accept there.'}</div>
+    <div className="advanced-note">{waiting ? 'Waiting for someone to click Accept on the other computer (up to 2 minutes)...' : 'Set the other computer to Worker on its Settings page. After you connect, click Accept there.'}</div>
     {error && <div className="form-error">{error}</div>}
     <ModalActions><Button onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" disabled={waiting || !workerUrl.trim()} iconAfter={<ArrowRightIcon />}>{waiting ? 'Waiting for approval…' : 'Connect by address'}</Button></ModalActions>
   </Modal>
