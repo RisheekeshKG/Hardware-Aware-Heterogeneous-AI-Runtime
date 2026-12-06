@@ -4,8 +4,10 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import CodeMirror, { EditorView, Prec, keymap } from '@uiw/react-codemirror'
 import { python } from '@codemirror/lang-python'
+import { AnimatePresence, motion } from 'motion/react'
 import { api, openExternal } from '../api.js'
 import { MOD, SaveState, editorTheme, shortPath } from '../editor.jsx'
+import { QUICK, RAIL_SPRING, Rail } from '../motion.jsx'
 import { ansiSegments, applyEvent, cleanHtml, newCell, parseNotebook, renderMarkdown, serializeNotebook } from '../notebook.js'
 import { useConfirm, useToast } from '../state.jsx'
 import { followStream } from '../stream.js'
@@ -319,19 +321,25 @@ export function Notebook({ ws, name, controls }) {
 
   return <>
     {toolbar}
-    <div className="notebook" onKeyDown={(event) => { if (event.key === 'Enter' && event.target.classList?.contains('nb-markdown')) { event.preventDefault(); actions.edit(event.target.dataset.cell) } }}>
+    {/* layoutScroll: cells and the rail move inside this scrolling area. */}
+    <motion.div className="notebook" layoutScroll onKeyDown={(event) => { if (event.key === 'Enter' && event.target.classList?.contains('nb-markdown')) { event.preventDefault(); actions.edit(event.target.dataset.cell) } }}>
       <div className="nb-cells">
-        {notebook.cells.map((cell, index) => <div key={cell.id}>
-          <Cell cell={cell} first={index === 0} last={index === notebook.cells.length - 1} selected={selected === cell.id} run={runs[cell.id]} editing={editing.has(cell.id)} actions={actions} />
-          <InsertBar onInsert={(type) => actions.insert(cell.id, 1, type)} />
-        </div>)}
+        {/* A new cell grows in, a deleted one collapses, and moved cells slide to their new place.
+            Positions are measured only when a cell's index changes, never while output streams in. */}
+        <AnimatePresence initial={false}>
+          {notebook.cells.map((cell, index) => <motion.div key={cell.id} layout="position" layoutDependency={index} transition={{ ...QUICK, layout: RAIL_SPRING }}
+            initial={{ height: 0, opacity: 0, overflow: 'hidden' }} animate={{ height: 'auto', opacity: 1, transitionEnd: { overflow: 'visible' } }} exit={{ height: 0, opacity: 0, overflow: 'hidden' }}>
+            <Cell cell={cell} first={index === 0} last={index === notebook.cells.length - 1} selected={selected === cell.id} run={runs[cell.id]} editing={editing.has(cell.id)} actions={actions} />
+            <InsertBar onInsert={(type) => actions.insert(cell.id, 1, type)} />
+          </motion.div>)}
+        </AnimatePresence>
         <div className="nb-end">
           <Button variant="text" icon={<PlusIcon />} onClick={() => insertAt(notebook.cells.length, 'code')}>Code</Button>
           <Button variant="text" icon={<PlusIcon />} onClick={() => insertAt(notebook.cells.length, 'markdown')}>Markdown</Button>
           <span className="nb-hint">Shift+↵ run and go to the next cell · {MOD}↵ run · ⌥↵ run and add a cell below</span>
         </div>
       </div>
-    </div>
+    </motion.div>
     <footer className="ide-status">
       <span>{notebook.cells.length} cell{notebook.cells.length === 1 ? '' : 's'}</span>
       <span>Python notebook</span>
@@ -377,6 +385,7 @@ const Cell = memo(function Cell({ cell, first, last, selected, run, editing, act
   const showEditor = code || editing || cell.cell_type === 'raw'
 
   return <div id={`cell-${cell.id}`} className={`nb-cell ${cell.cell_type} ${selected ? 'selected' : ''} ${run || ''}`} onMouseDown={() => actions.select(cell.id)}>
+    {selected && <Rail id="cell-rail" className={`cell-rail ${run === 'running' ? 'running' : ''}`} />}
     <div className="nb-gutter">
       {code && <>
         <button type="button" className="nb-run" aria-label={run ? 'Running' : 'Run cell'} title={run === 'running' ? 'Running…' : run === 'queued' ? 'Waiting for the cells before it' : 'Run cell (Shift+↵)'} onClick={() => actions.run(cell.id, 'stay')}>

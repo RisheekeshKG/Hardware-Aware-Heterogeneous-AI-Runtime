@@ -1,6 +1,8 @@
 // Shared app state: live runtime data (one poll every 3 s), which page is open, toasts, confirm dialog.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
 import { api, desktopInvoke, isDesktop } from './api.js'
+import { QUICK } from './motion.jsx'
 import { ConfirmDialog } from './ui.jsx'
 
 const RuntimeContext = createContext(null)
@@ -158,17 +160,21 @@ const TOAST_MS = 2800
 export function ToastProvider({ children }) {
   const [toast, setToast] = useState(null)
   const timer = useRef(null)
+  const count = useRef(0)
   // Each new toast resets the timer; the old code let an earlier toast's timer
   // clear a newer message early.
   const notify = useCallback((message) => {
     window.clearTimeout(timer.current)
-    setToast(message)
+    count.current += 1
+    setToast({ id: count.current, message })
     timer.current = window.setTimeout(() => setToast(null), TOAST_MS)
   }, [])
   useEffect(() => () => window.clearTimeout(timer.current), [])
   return <ToastContext.Provider value={notify}>
     {children}
-    {toast && <div className="toast" role="status"><span className="status-dot" />{toast}</div>}
+    <AnimatePresence>
+      {toast && <motion.div key={toast.id} className="toast" role="status" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6 }} transition={QUICK}><span className="status-dot" />{toast.message}</motion.div>}
+    </AnimatePresence>
   </ToastContext.Provider>
 }
 
@@ -180,11 +186,12 @@ const ConfirmContext = createContext(async () => false)
 // which can't be styled and blocks the whole webview.
 export function ConfirmProvider({ children }) {
   const [request, setRequest] = useState(null)
-  const confirm = useCallback((options) => new Promise((resolve) => setRequest({ ...options, resolve })), [])
+  const count = useRef(0)
+  const confirm = useCallback((options) => new Promise((resolve) => { count.current += 1; setRequest({ ...options, id: count.current, resolve }) }), [])
   const answer = (value) => { request.resolve(value); setRequest(null) }
   return <ConfirmContext.Provider value={confirm}>
     {children}
-    {request && <ConfirmDialog title={request.title} message={request.message} confirmLabel={request.confirmLabel} tone={request.tone} onAnswer={answer} />}
+    <AnimatePresence>{request && <ConfirmDialog key={request.id} title={request.title} message={request.message} confirmLabel={request.confirmLabel} tone={request.tone} onAnswer={answer} />}</AnimatePresence>
   </ConfirmContext.Provider>
 }
 

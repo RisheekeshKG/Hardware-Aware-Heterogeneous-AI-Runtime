@@ -1,5 +1,7 @@
 // The window: first-launch setup, then sidebar + top bar + the open page.
 import { Fragment } from 'react'
+import { AnimatePresence, MotionConfig, motion } from 'motion/react'
+import { EASE, Rail } from './motion.jsx'
 import { machineSummary, plural } from './helpers.js'
 import { BenchmarksPage, NewBenchmarkDialog } from './pages/Benchmarks.jsx'
 import { AddDeviceDialog, DevicesPage, PairingPrompt } from './pages/Devices.jsx'
@@ -21,32 +23,38 @@ const pages = {
 
 // setup gate → providers → shell → page + modal host
 export function App() {
-  return <ToastProvider>
-    <SetupGate>
-      <RuntimeProvider>
-        <ConfirmProvider>
-          <NavigationProvider>
-            <Shell />
-          </NavigationProvider>
-        </ConfirmProvider>
-      </RuntimeProvider>
-    </SetupGate>
-  </ToastProvider>
+  return <MotionConfig reducedMotion="user">
+    <ToastProvider>
+      <SetupGate>
+        <RuntimeProvider>
+          <ConfirmProvider>
+            <NavigationProvider>
+              <Shell />
+            </NavigationProvider>
+          </ConfirmProvider>
+        </RuntimeProvider>
+      </SetupGate>
+    </ToastProvider>
+  </MotionConfig>
 }
 
 function Shell() {
   const { page } = useNavigation()
   const { pairing, status } = useRuntime()
   const Page = pages[page] || OverviewPage
+  const starting = status === 'starting'
   return <div className="app-shell">
     <Sidebar />
     <main className="main-content">
       <Topbar />
       <ConnectionBanner />
-      {status === 'starting' ? <PageLoading /> : <Page />}
+      {/* Keyed by the nav entry, so a device's page and the Devices list share one frame. */}
+      <motion.div key={starting ? 'starting' : navId(page)} className="page-frame" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.14, ease: EASE }}>
+        {starting ? <PageLoading /> : <Page />}
+      </motion.div>
     </main>
     <ModalHost />
-    {pairing[0] && <PairingPrompt key={pairing[0].id} request={pairing[0]} />}
+    <AnimatePresence>{pairing[0] && <PairingPrompt key={pairing[0].id} request={pairing[0]} />}</AnimatePresence>
   </div>
 }
 
@@ -62,6 +70,8 @@ const navItems = [
   { id: 'settings', label: 'Settings', Icon: SettingsIcon, group: 'workspace' },
   { id: 'benchmarks', label: 'Benchmarks', Icon: BenchmarksIcon, group: 'devtools' },
 ]
+
+const navId = (page) => (page === 'device' ? 'devices' : page)
 
 const navGroups = [
   { id: 'workspace', label: 'Workspace' },
@@ -80,7 +90,7 @@ function Sidebar() {
   const { page, go } = useNavigation()
   const { devices, nodes, status, workerConnection, session } = useRuntime()
   const { machinesReady } = machineSummary(devices, nodes)
-  const activePage = page === 'device' ? 'devices' : page
+  const activePage = navId(page)
   const state = STATUS_TEXT[status] || STATUS_TEXT.offline
   const detail = status !== 'live'
     ? (status === 'offline' ? 'HAR service not answering' : 'Waiting for HAR service…')
@@ -92,7 +102,7 @@ function Sidebar() {
     {navGroups.map((group) => <Fragment key={group.id}>
       <div className={`nav-group-label ${group.id === 'devtools' ? 'devtools' : ''}`}>{group.label}</div>
       <nav className="main-nav" aria-label={`${group.label} navigation`}>
-        {navItems.filter((item) => item.group === group.id).map(({ id, label, Icon }) => <button key={id} title={label} className={`nav-item ${activePage === id ? 'active' : ''}`} aria-current={activePage === id ? 'page' : undefined} onClick={() => go(id)}><span className="nav-icon"><Icon /></span><span>{label}</span></button>)}
+        {navItems.filter((item) => item.group === group.id).map(({ id, label, Icon }) => <button key={id} title={label} className={`nav-item ${activePage === id ? 'active' : ''}`} aria-current={activePage === id ? 'page' : undefined} onClick={() => go(id)}>{activePage === id && <Rail id="nav-rail" className="nav-rail" />}<span className="nav-icon"><Icon /></span><span>{label}</span></button>)}
       </nav>
     </Fragment>)}
     <div className="sidebar-spacer" />
@@ -103,7 +113,7 @@ function Sidebar() {
 function Topbar() {
   const { page } = useNavigation()
   const { status, refresh } = useRuntime()
-  const current = navItems.find((item) => item.id === (page === 'device' ? 'devices' : page))
+  const current = navItems.find((item) => item.id === navId(page))
   return <header className="topbar">
     <nav className="breadcrumbs" aria-label="Breadcrumb"><span>HAR</span><i>/</i><strong>{current?.label}</strong></nav>
     <div className="topbar-actions">
@@ -125,5 +135,5 @@ const modals = { benchmark: NewBenchmarkDialog, connect: AddDeviceDialog }
 function ModalHost() {
   const { modal, closeModal } = useNavigation()
   const Modal = modals[modal]
-  return Modal ? <Modal onClose={closeModal} /> : null
+  return <AnimatePresence>{Modal && <Modal key={modal} onClose={closeModal} />}</AnimatePresence>
 }

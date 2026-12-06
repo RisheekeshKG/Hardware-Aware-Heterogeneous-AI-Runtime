@@ -2,8 +2,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import CodeMirror, { Prec, keymap } from '@uiw/react-codemirror'
 import { python } from '@codemirror/lang-python'
+import { AnimatePresence, motion } from 'motion/react'
 import { api } from '../api.js'
 import { MOD, SaveState, editorTheme, shortPath } from '../editor.jsx'
+import { Collapse, Rail } from '../motion.jsx'
 import { followStream } from '../stream.js'
 import { emptyNotebook, isNotebook, serializeNotebook } from '../notebook.js'
 import { Notebook, stopNotebookKernel } from './Notebook.jsx'
@@ -414,13 +416,13 @@ function RunsPanel({ selectedId, onSelect }) {
   return <section className="ide-panel runs-panel" aria-label="Runs">
     <div className="ide-panel-head"><span className="eyebrow">RUNS</span><span className="chart-meta">{scripts.length || ''}</span></div>
     <ul className="run-list">
-      {scripts.slice(0, 40).map((script) => <li key={script.id}>
+      <AnimatePresence initial={false}>{scripts.slice(0, 40).map((script) => <Collapse key={script.id}>
         <button type="button" className={`run-item ${script.id === selectedId ? 'active' : ''}`} onClick={() => onSelect(script)}>
           <span className={`workload-pulse ${script.status}`} />
           <span className="run-item-main"><strong>{script.filename}</strong><span>{nodeLabel(script.target_node, nodes)} · {formatRelative(script.created_at, now)}</span></span>
           <span className="run-item-time">{isActive(script.status) ? formatElapsed(scriptDuration(script, now)) : scriptOutcome(script)}</span>
         </button>
-      </li>)}
+      </Collapse>)}</AnimatePresence>
       {!scripts.length && <li className="file-empty">Runs appear here. Press {MOD}↵ to run the open file.</li>}
     </ul>
   </section>
@@ -428,16 +430,18 @@ function RunsPanel({ selectedId, onSelect }) {
 
 function EditorTabs({ ws, onSelect, onClose }) {
   if (!ws.view.tabs.length) return <div className="ide-tabs" />
-  return <div className="ide-tabs" role="tablist">
+  // layoutScroll: the strip scrolls sideways, and the rail must account for that when it moves.
+  return <motion.div className="ide-tabs" role="tablist" layoutScroll>
     {ws.view.tabs.map((name) => {
       const doc = ws.docs[name]
       const dirty = doc && doc.state === 'ready' && doc.text !== doc.saved
       return <div key={name} className={`ide-tab ${ws.view.active === name ? 'active' : ''}`} role="tab" aria-selected={ws.view.active === name}>
+        {ws.view.active === name && <Rail id="tab-rail" className="tab-rail" />}
         <button type="button" className="ide-tab-name" onClick={() => onSelect(name)} onAuxClick={(event) => { if (event.button === 1) onClose(name) }}>{name}</button>
         <button type="button" className={`ide-tab-close ${dirty ? 'dirty' : ''}`} aria-label={`Close ${name}`} title={dirty ? 'Saving…' : 'Close'} onClick={() => onClose(name)}><CloseIcon /></button>
       </div>
     })}
-  </div>
+  </motion.div>
 }
 
 function NoFileOpen({ ws }) {

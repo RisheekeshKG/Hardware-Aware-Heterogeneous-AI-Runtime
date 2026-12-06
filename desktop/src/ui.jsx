@@ -1,5 +1,7 @@
 // Small shared pieces: buttons, dialogs, form fields, badges, icons, dropdown.
 import { useEffect, useId, useRef, useState } from 'react'
+import { motion, useIsPresent } from 'motion/react'
+import { QUICK } from './motion.jsx'
 import { backendTag, friendlyBackend } from './helpers.js'
 
 // variant: primary (one per view), secondary, danger (stop / remove), text.
@@ -18,18 +20,23 @@ const FOCUSABLE = 'input, textarea, select, button:not(.close-button), [tabindex
 
 // Esc and a click on the backdrop close it; focus moves into it on open and returns to
 // whatever had it on close. Pass onSubmit to render the body as a <form>.
+// Opening and closing animate when the parent renders it inside <AnimatePresence>. While it
+// closes it is inert, so a second click or Esc can't answer it twice.
 export function Modal({ eyebrow, title, onClose, onSubmit, className = '', role = 'dialog', children }) {
   const titleId = useId()
   const boxRef = useRef(null)
   const onCloseRef = useRef(onClose)
+  const present = useIsPresent()
+  const presentRef = useRef(present)
   useEffect(() => { onCloseRef.current = onClose }, [onClose])
+  useEffect(() => { presentRef.current = present }, [present])
 
   useEffect(() => {
     const previous = document.activeElement
     const first = boxRef.current?.querySelector(FOCUSABLE)
     ;(first || boxRef.current)?.focus()
     const onKey = (event) => {
-      if (event.key !== 'Escape' || !onCloseRef.current || event.defaultPrevented) return
+      if (event.key !== 'Escape' || !onCloseRef.current || !presentRef.current || event.defaultPrevented) return
       // The code editor uses Esc itself (closing completions); closing the modal there would lose the script.
       if (event.target?.closest?.('.cm-editor')) return
       event.stopPropagation()
@@ -39,16 +46,16 @@ export function Modal({ eyebrow, title, onClose, onSubmit, className = '', role 
     return () => { document.removeEventListener('keydown', onKey); previous?.focus?.() }
   }, [])
 
-  const Box = onSubmit ? 'form' : 'div'
-  return <div className="modal-backdrop" onMouseDown={(event) => { if (onClose && event.target === event.currentTarget) onClose() }}>
-    <Box ref={boxRef} className={`launcher-modal ${className}`.trim()} role={role} aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onSubmit={onSubmit}>
+  const Box = onSubmit ? motion.form : motion.div
+  return <motion.div className="modal-backdrop" inert={!present} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={QUICK} onMouseDown={(event) => { if (onClose && event.target === event.currentTarget) onClose() }}>
+    <Box ref={boxRef} className={`launcher-modal ${className}`.trim()} role={role} aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onSubmit={onSubmit} initial={{ opacity: 0, scale: 0.98, y: 6 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.98, y: 2 }} transition={QUICK}>
       <div className="modal-header">
         <div>{eyebrow && <div className="eyebrow">{eyebrow}</div>}<h2 id={titleId}>{title}</h2></div>
         {onClose && <IconButton className="close-button" label="Close" icon={<CloseLargeIcon />} onClick={onClose} />}
       </div>
       {children}
     </Box>
-  </div>
+  </motion.div>
 }
 
 export function ModalActions({ children }) {

@@ -1,5 +1,7 @@
 // Overview: what's running now, your computers, recent scripts.
+import { AnimatePresence } from 'motion/react'
 import { computers, formatElapsed, isActive, machineSummary, nodeLabel, plural, scriptDuration } from '../helpers.js'
+import { Collapse, Rolling } from '../motion.jsx'
 import { ScriptRow, useStopScript } from '../pages/Scripts.jsx'
 import { useNavigation, useNow, useRuntime } from '../state.jsx'
 import { ArrowRightIcon, BackendBadge, Button, IconButton, Pane, PlusIcon, ScriptsIcon, StatusBadge, StopIcon, Workspace } from '../ui.jsx'
@@ -36,7 +38,7 @@ export function OverviewPage() {
 }
 
 function Stat({ tone, label, value, detail }) {
-  return <div className={`stat ${tone}`}><span className="eyebrow">{label}</span><strong>{value}</strong><span>{detail}</span></div>
+  return <div className={`stat ${tone}`}><span className="eyebrow">{label}</span><strong>{typeof value === 'number' ? <Rolling value={value} /> : value}</strong><span>{detail}</span></div>
 }
 
 function RunningPane({ scripts }) {
@@ -46,7 +48,7 @@ function RunningPane({ scripts }) {
   const stop = useStopScript()
   return <Pane title="RUNNING NOW" meta={scripts.length || ''}>
     {scripts.length
-      ? <ul className="row-list">{scripts.map((script) => <li key={script.id} className="row-with-action">
+      ? <ul className="row-list"><AnimatePresence initial={false}>{scripts.map((script) => <Collapse key={script.id} className="row-with-action">
           <button type="button" className="list-row" onClick={() => go('scripts', { scriptId: script.id })}>
             <span className={`workload-pulse ${script.status}`} />
             <span className="list-row-main"><strong>{script.filename}</strong><span>{nodeLabel(script.target_node, nodes)}{script.stop_requested ? ' · stopping…' : ''}</span></span>
@@ -54,7 +56,7 @@ function RunningPane({ scripts }) {
             <StatusBadge status={script.status} />
           </button>
           <IconButton className="stop-icon" label={`Stop ${script.filename}`} icon={<StopIcon />} disabled={script.stop_requested} onClick={() => stop(script)} />
-        </li>)}</ul>
+        </Collapse>)}</AnimatePresence></ul>
       : <div className="pane-empty">HAR is idle.<Button icon={<PlusIcon />} onClick={() => go('scripts')}>Write a script</Button></div>}
   </Pane>
 }
@@ -65,12 +67,12 @@ function ComputersPane() {
   const list = computers(devices, nodes, system)
   const ready = list.filter((computer) => computer.status === 'online').length
   return <Pane title="COMPUTERS" meta={`${ready} of ${list.length} ready`} actions={<Button variant="text" iconAfter={<ArrowRightIcon />} onClick={() => go('devices')}>Devices</Button>}>
-    <ul className="row-list">{list.map((computer) => <li key={computer.id}>
+    <ul className="row-list"><AnimatePresence initial={false}>{list.map((computer) => <Collapse key={computer.id}>
       <button type="button" className={`list-row ${computer.status}`} onClick={() => go('devices', { deviceId: computer.id })}>
         <span className={`status-dot ${computer.status === 'online' ? '' : 'offline'}`} />
         <span className="list-row-main"><strong>{computer.name}</strong><span>{computer.isLocal ? 'This computer' : computer.status === 'online' ? 'Other computer' : 'Not responding'}</span></span>
         <span className="badge-row">{computer.backends.map((backend) => <BackendBadge key={backend.backend} backend={backend.backend} />)}</span>
       </button>
-    </li>)}</ul>
+    </Collapse>)}</AnimatePresence></ul>
   </Pane>
 }
