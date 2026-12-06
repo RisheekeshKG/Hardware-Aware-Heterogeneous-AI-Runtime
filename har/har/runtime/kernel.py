@@ -245,8 +245,6 @@ def _keep_cell_sources_findable() -> None:
 
 
 def _read_commands(handle, commands: queue.Queue) -> None:
-    import _thread
-
     for line in handle:
         try:
             message = json.loads(line)
@@ -256,7 +254,10 @@ def _read_commands(handle, commands: queue.Queue) -> None:
         if op == "execute":
             commands.put(message)
         elif op == "interrupt":
-            _thread.interrupt_main()  # Windows; on macOS/Linux the runtime sends SIGINT instead
+            # Windows only: on macOS/Linux the runtime sends a real SIGINT. raise_signal runs
+            # Python's C handler, which also wakes a main thread blocked in time.sleep and
+            # similar waits; _thread.interrupt_main only sets a flag they don't look at.
+            signal.raise_signal(signal.SIGINT)
         elif op == "shutdown":
             commands.put(None)
     _flush_streams()
